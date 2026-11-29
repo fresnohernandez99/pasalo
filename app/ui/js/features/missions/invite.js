@@ -133,6 +133,8 @@ on('chat:open', () => {
 /** Invitations waiting for an answer, one dialog at a time: `{ peer, id, key, name }`. */
 const waiting = [];
 let asking = null;
+/** The dialog is being closed by an answer, not by Back or Esc. */
+let closingByAnswer = false;
 
 function askNext() {
   if (asking || !waiting.length) return;
@@ -144,7 +146,11 @@ function askNext() {
 function answer(accept) {
   const inv = asking;
   asking = null;
-  if ($('#ms-invite').open) $('#ms-invite').close();
+  if ($('#ms-invite').open) {
+    // Its `close` event arrives later, when the next invitation may already be on screen.
+    closingByAnswer = true;
+    $('#ms-invite').close();
+  }
   if (inv) {
     if (accept) {
       const board = joinBoard(inv);
@@ -163,7 +169,8 @@ $('#ms-invite-accept').addEventListener('click', () => answer(true));
 $('#ms-invite-decline').addEventListener('click', () => answer(false));
 // Closing the dialog (Back, Esc) is saying no.
 $('#ms-invite').addEventListener('close', () => {
-  if (asking) answer(false);
+  if (closingByAnswer) closingByAnswer = false;
+  else if (asking) answer(false);
 });
 
 /** The `mission_*` signals (see main.js). */

@@ -189,3 +189,23 @@ test('one address cannot create boards without limit', async () => {
   clock += 61_000;
   await create('a');
 });
+
+test('a request is taken whole or not at all', async () => {
+  await ana({ changes: [open('c')] });
+  const before = (await ana()).v;
+  // The second part is not valid: the first one must not be kept either.
+  await rejects(ana({ changes: [open('d')], seen: ['nope'] }), 400);
+  assert.equal((await stored()).length, 1);
+  assert.equal((await ana()).v, before);
+});
+
+test('the same mission twice in one request keeps its highest version', async () => {
+  await ana({ changes: [open('c', 1, 'first'), open('c', 3, 'third'), open('c', 2, 'second')] });
+  assert.deepEqual((await stored()).map((item) => [item.v, item.blob]), [[3, 'third']]);
+});
+
+test('two members joining at once both get in', async () => {
+  await ana();
+  await Promise.all([beto(), as('3')()]);
+  assert.equal((await ana()).members.length, 3);
+});

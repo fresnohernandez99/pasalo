@@ -14,6 +14,8 @@ import { boards, cleanMission, commit, findBoard, myId, myName, removeBoard } fr
 
 /** Changes sent per request (the server takes up to 60). */
 const MAX_CHANGES = 50;
+/** Closed missions confirmed per request. */
+const MAX_SEEN = 200;
 /** How often the lists are checked while the missions are on screen. */
 const POLL_MS = 20_000;
 /** After a change here, wait this long for more before sending. */
@@ -73,28 +75,34 @@ export async function syncBoard(board) {
     const name = myName();
     if (board.mine?.name !== name) board.mine = { name, blob: await seal(key, { name }) };
 
-    const sent = { missions: new Map(), gone: [], meta: null, seen: [...(board.acks || [])] };
+    // What goes out is fixed here, in one go: the list can change while
+    // each piece is being sealed, and a version must travel with its content.
+    const sent = { missions: new Map(), gone: [], meta: null, seen: [...(board.acks || [])].slice(0, MAX_SEEN) };
+    const outgoing = board.missions
+      .filter((mission) => mission.dirty)
+      .slice(0, MAX_CHANGES)
+      .map((mission) => ({ id: mission.id, v: mission.v, state: mission.status === 'done' ? 'done' : 'open', content: contentOf(mission) }));
+    const goneNow = board.gone.slice(0, MAX_CHANGES - outgoing.length).map((gone) => ({ id: gone.id, v: gone.v, state: 'gone' }));
+    const metaNow = board.meta.dirty && board.meta.v >= 1 ? { v: board.meta.v, content: { name: board.name, typeRewards: { ...board.typeRewards } } } : null;
+    const boardV = board.v;
+
     const changes = [];
-    for (const mission of board.missions) {
-      if (!mission.dirty || changes.length >= MAX_CHANGES) continue;
-      const blob = await seal(key, contentOf(mission));
-      sent.missions.set(mission.id, { v: mission.v, blob });
-      changes.push({ id: mission.id, v: mission.v, blob, state: mission.status === 'done' ? 'done' : 'open' });
+    for (const { content, ...change } of outgoing) {
+      const blob = await seal(key, content);
+      sent.missions.set(change.id, { v: change.v, blob });
+      changes.push({ ...change, blob });
     }
-    for (const gone of board.gone) {
-      if (changes.length >= MAX_CHANGES) break;
-      sent.gone.push(gone.id);
-      changes.push({ id: gone.id, v: gone.v, state: 'gone' });
+    for (const gone of goneNow) {
+      sent.gone.push(gone);
+      changes.push(gone);
     }
-    if (board.meta.dirty && board.meta.v >= 1) {
-      sent.meta = { v: board.meta.v, blob: await seal(key, { name: board.name, typeRewards: board.typeRewards }) };
-    }
+    if (metaNow) sent.meta = { v: metaNow.v, blob: await seal(key, metaNow.content) };
 
     const answer = await post({
       board: board.id,
       auth: await authOf(key),
       member: { id: myId(), blob: board.mine.blob },
-      v: board.v,
+      v: boardV,
       changes,
       seen: sent.seen,
       ...(sent.meta ? { meta: sent.meta } : {}),
@@ -125,8 +133,8 @@ const hasPending = (board) => board.meta.dirty || board.gone.length > 0 || board
 
 /** Takes the server's answer into `board`. `sent` is what the request carried. */
 async function apply(board, answer, sent) {
-  const sentGone = new Set(sent.gone);
-  board.gone = board.gone.filter((gone) => !sentGone.has(gone.id));
+  // A tombstone is done with once the server has it at that version.
+  board.gone = board.gone.filter((gone) => !sent.gone.some((s) => s.id === gone.id && s.v === gone.v));
   board.acked = [...new Set([...(board.acked || []), ...sent.seen])];
   board.acks = (board.acks || []).filter((id) => !sent.seen.includes(id));
 
@@ -138,6 +146,24 @@ async function apply(board, answer, sent) {
     return;
   }
 
+  // First everything that has to be opened, and only then the list is
+  // touched: it can change while waiting, and what is decided below must be
+  // decided on the list as it is at that moment.
+  const items = (answer.missions || []).filter((item) => item && typeof item.id === 'string' && /^[0-9a-f]{32}$/.test(item.id) && Number.isSafeInteger(item.v));
+  const opened = new Map();
+  for (const item of items) {
+    if (item.state === 'gone' || typeof item.blob !== 'string') continue;
+    const local = board.missions.find((mission) => mission.id === item.id);
+    if (local && local.v >= item.v && (!local.dirty || local.v > item.v || sent.missions.get(item.id)?.blob === item.blob)) continue;
+    const content = await open(board.key, item.blob);
+    if (content) opened.set(item.id, content);
+  }
+  const metaOpened = answer.meta && sent.meta?.blob !== answer.meta.blob ? await open(board.key, answer.meta.blob) : null;
+  const names = new Map();
+  for (const member of answer.members || []) {
+    if (member.id !== myId()) names.set(member.id, (await open(board.key, member.blob))?.name);
+  }
+
   // A version lower than the one known: the server lost the list (nobody
   // synced it for months) and it has just been created again, empty.
   // The same goes when this device is the only member: nobody else could
@@ -145,9 +171,11 @@ async function apply(board, answer, sent) {
   const recreated = answer.v < board.v || (answer.members || []).length <= 1;
   const onServer = new Set();
   const closed = [];
-  for (const item of answer.missions) {
+  for (const item of items) {
     onServer.add(item.id);
     if (item.state !== 'open') closed.push(item.id);
+    // Deleted here after what the server has: it is not taken back; the server is told next.
+    if (board.gone.some((gone) => gone.id === item.id && gone.v > item.v)) continue;
     const index = board.missions.findIndex((mission) => mission.id === item.id);
     const local = index === -1 ? null : board.missions[index];
     // Changed here after what the server has: this one stays, to be sent.
@@ -160,7 +188,7 @@ async function apply(board, answer, sent) {
       markSent(local);
       continue;
     }
-    const content = await open(board.key, item.blob);
+    const content = opened.get(item.id);
     if (!content) continue;
     const mission = { ...cleanMission(content), id: item.id, v: item.v, dirty: false, synced: true };
     if (local) board.missions[index] = mission;
@@ -189,7 +217,7 @@ async function apply(board, answer, sent) {
 
   if (answer.meta && !(board.meta.dirty && board.meta.v > answer.meta.v)) {
     if (sent.meta?.blob !== answer.meta.blob) {
-      const meta = await open(board.key, answer.meta.blob);
+      const meta = metaOpened;
       if (meta && typeof meta.name === 'string' && meta.name.trim()) board.name = meta.name.trim().slice(0, 60);
       if (meta && meta.typeRewards && typeof meta.typeRewards === 'object') {
         for (const [type, reward] of Object.entries(meta.typeRewards)) {
@@ -205,8 +233,8 @@ async function apply(board, answer, sent) {
   const members = [];
   for (const member of answer.members || []) {
     const known = board.members.find((m) => m.id === member.id);
-    const opened = member.id === myId() ? { name: myName() } : await open(board.key, member.blob);
-    members.push({ id: member.id, name: String(opened?.name || known?.name || '?').slice(0, 64) });
+    const name = member.id === myId() ? myName() : names.get(member.id);
+    members.push({ id: member.id, name: String(name || known?.name || '?').slice(0, 64) });
   }
   if (members.length) board.members = members;
 

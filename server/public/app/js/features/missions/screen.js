@@ -123,6 +123,8 @@ const panelMission = () => (panel.kind === 'detail' || panel.kind === 'edit' ? f
 /** Opens the missions, on the list `boardId` if given. */
 export function openMissions(boardId) {
   if (!boards().length) createBoard(t('missions.default_list'));
+  // Guidance belongs to the list on screen: leave it before changing list.
+  if (boardId && isNavigating() && boardId !== board()?.id) endNavigation();
   if (boardId && findBoard(boardId)) selectBoard(boardId);
   if (!isOpen()) {
     positionSource = devMode() ? 'auto' : 'gps';
@@ -564,7 +566,7 @@ function agendaHtml(owner) {
         const checks = checkProgress(mission);
         const details = [formatTime(mission.dueAt), checks.total ? `${checks.done}/${checks.total}` : '', mission.address].filter(Boolean).join(' · ');
         return `
-          <li><button type="button" class="ms-row ms-row--${mission.status}" data-act="open" data-id="${mission.id}">
+          <li><button type="button" class="ms-row ms-row--${mission.status}" data-act="open" data-id="${esc(mission.id)}">
             ${typeBadge(mission.type)}
             <span class="ms-row-text"><span class="ms-row-title">${esc(mission.title)}</span><span class="sub">${esc(details)}</span></span>
             ${mission.status === 'active' ? `<span class="ms-tag">${esc(t('missions.status.active'))}</span>` : ''}
@@ -784,7 +786,7 @@ function boardsHtml(owner) {
     <ul class="ms-list">${boards()
       .map(
         (b) => `
-        <li><button type="button" class="ms-row" data-act="select-board" data-id="${b.id}" aria-current="${b.id === owner.id}">
+        <li><button type="button" class="ms-row" data-act="select-board" data-id="${esc(b.id)}" aria-current="${b.id === owner.id}">
           <span class="ms-board-icon">${icon(b.shared ? 'globe' : 'lock')}</span>
           <span class="ms-row-text"><span class="ms-row-title">${esc(b.name)}</span>
             <span class="sub">${esc(t('missions.boards.open_count', { n: openCount(b) }))} · ${esc(t(b.shared ? 'missions.boards.shared' : 'missions.boards.local'))}</span></span>
@@ -1048,9 +1050,11 @@ panelEl.addEventListener('click', async (ev) => {
       break;
     case 'leave':
       if (await confirm(t(owner.shared ? 'missions.boards.leave_confirm' : 'missions.boards.delete_confirm', { name: owner.name }), t(owner.shared ? 'missions.boards.leave' : 'missions.boards.delete'))) {
-        await leaveBoard(owner);
+        // The list is gone from here at once; telling the server can take a while.
+        const leaving = leaveBoard(owner);
         if (!boards().length) createBoard(t('missions.default_list'));
         show({ kind: 'agenda' });
+        await leaving;
       }
       break;
   }
@@ -1084,7 +1088,8 @@ panelEl.addEventListener('submit', (ev) => {
       note: form.note,
       lat: form.place.lat,
       lng: form.place.lng,
-      address: form.place.label,
+      // The place was not moved: keep its address, which may have been looked up since the form opened.
+      address: form.place.label || (form.place.lat === mission.lat && form.place.lng === mission.lng ? mission.address : ''),
     });
     showMission(saved);
   } else if (kind === 'new-board') {
@@ -1097,6 +1102,11 @@ panelEl.addEventListener('submit', (ev) => {
     toast(t('missions.boards.renamed'));
     render();
   }
+});
+
+// Enter in the place search picks nothing: it must not save the form around it.
+panelEl.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Enter' && ev.target.dataset.search !== undefined) ev.preventDefault();
 });
 
 const SEARCH_DEBOUNCE_MS = 350;

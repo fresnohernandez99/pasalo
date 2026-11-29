@@ -28,7 +28,7 @@ export const MAX_OPEN = 300;
 /** Missions one request can change. */
 export const MAX_CHANGES = 60;
 /** Size of one encrypted mission. */
-const MAX_BLOB = 24_000;
+const MAX_BLOB = 64_000;
 /** Size of the encrypted name of a member, and of the board's settings. */
 const MAX_SMALL_BLOB = 4_000;
 /** New boards per IP and minute. */
@@ -121,9 +121,13 @@ export async function syncMissions(db, body, { now = () => new Date() } = {}) {
   if (stored.length !== auth.length || !timingSafeEqual(stored, auth)) throw new HttpError(403, 'clave no válida');
 
   if (body.leave === true) {
-    const members = board.members.filter((m) => m.id !== memberId);
+    const after = await boards.findOneAndUpdate(
+      { _id: boardId },
+      { $pull: { members: { id: memberId } }, $set: { seen: now() }, $inc: { v: 1 } },
+      { returnDocument: 'after' },
+    );
+    const members = after?.members ?? [];
     if (members.length) {
-      await boards.updateOne({ _id: boardId }, { $set: { members, seen: now() }, $inc: { v: 1 } });
       await purge(items, boardId, members);
     } else {
       await items.deleteMany({ board: boardId });
@@ -136,25 +140,48 @@ export async function syncMissions(db, body, { now = () => new Date() } = {}) {
   let refused = false;
   const set = { seen: now() };
 
-  // The member, with its (encrypted) name up to date.
+  // Everything is checked before anything is written: a request is taken whole or not at all.
   const memberBlob = blob(body.member.blob, MAX_SMALL_BLOB, 'member');
-  const known = board.members.find((m) => m.id === memberId);
-  let members = board.members;
-  if (!known) {
-    if (members.length >= MAX_MEMBERS) throw new HttpError(409, 'tablero lleno');
-    members = [...members, { id: memberId, blob: memberBlob }];
-  } else if (known.blob !== memberBlob) {
-    members = members.map((m) => (m.id === memberId ? { id: memberId, blob: memberBlob } : m));
+  const seenIds = seen.map((id) => `${boardId}:${hex(id, 32, 'seen')}`);
+  const nextMeta = body.meta == null ? null : cleanMeta(body.meta);
+  // Sent twice in one request: the highest version counts.
+  const clean = new Map();
+  for (const raw of changes) {
+    const change = cleanChange(raw);
+    if (!clean.has(change.id) || clean.get(change.id).v < change.v) clean.set(change.id, change);
   }
-  if (members !== board.members) {
-    set.members = members;
+  const existing = new Map(
+    clean.size ? (await items.find({ _id: { $in: [...clean.keys()].map((id) => `${boardId}:${id}`) } }).toArray()).map((item) => [item.id, item]) : [],
+  );
+  const accepted = [];
+  let open = clean.size ? await items.countDocuments({ board: boardId, state: 'open' }) : 0;
+  for (const change of clean.values()) {
+    const before = existing.get(change.id);
+    if (before && change.v <= before.v) {
+      if (change.v < before.v || change.blob !== before.blob || change.state !== before.state) refused = true;
+      continue;
+    }
+    if (change.state === 'open' && before?.state !== 'open') open++;
+    else if (change.state !== 'open' && before?.state === 'open') open--;
+    accepted.push(change);
+  }
+  if (open > MAX_OPEN && accepted.some((change) => change.state === 'open')) throw new HttpError(409, 'demasiadas misiones');
+
+  // The member, with its (encrypted) name up to date. One at a time in the
+  // database, so two members joining at once both get in.
+  const known = board.members.find((m) => m.id === memberId);
+  if (!known) {
+    if (board.members.length >= MAX_MEMBERS) throw new HttpError(409, 'tablero lleno');
+    await boards.updateOne({ _id: boardId, 'members.id': { $ne: memberId } }, { $push: { members: { id: memberId, blob: memberBlob } } });
+    changed = true;
+  } else if (known.blob !== memberBlob) {
+    await boards.updateOne({ _id: boardId, 'members.id': memberId }, { $set: { 'members.$.blob': memberBlob } });
     changed = true;
   }
 
   let meta = board.meta;
-  if (body.meta != null) {
-    if (typeof body.meta !== 'object') throw new HttpError(400, 'meta no válido');
-    const next = { v: version(body.meta.v, 'meta.v'), blob: blob(body.meta.blob, MAX_SMALL_BLOB, 'meta') };
+  if (nextMeta) {
+    const next = nextMeta;
     if (next.v > (meta?.v ?? 0)) {
       meta = next;
       set.meta = next;
@@ -164,57 +191,32 @@ export async function syncMissions(db, body, { now = () => new Date() } = {}) {
     }
   }
 
-  if (changes.length) {
-    const clean = changes.map((raw) => {
-      if (!raw || typeof raw !== 'object') throw new HttpError(400, 'cambio no válido');
-      if (!STATES.includes(raw.state)) throw new HttpError(400, 'state no válido');
-      return {
-        id: hex(raw.id, 32, 'id'),
-        v: version(raw.v, 'v'),
-        state: raw.state,
-        // A deleted mission keeps nothing but the fact that it is gone.
-        blob: raw.state === 'gone' ? null : blob(raw.blob, MAX_BLOB, 'blob'),
-      };
-    });
-    const existing = new Map(
-      (await items.find({ _id: { $in: clean.map((c) => `${boardId}:${c.id}`) } }).toArray()).map((item) => [item.id, item]),
-    );
-    let open = await items.countDocuments({ board: boardId, state: 'open' });
-    for (const change of clean) {
-      const before = existing.get(change.id);
-      if (before && change.v <= before.v) {
-        if (change.v < before.v || change.blob !== before.blob || change.state !== before.state) refused = true;
-        continue;
-      }
-      const opens = change.state === 'open' && before?.state !== 'open';
-      if (opens && open >= MAX_OPEN) throw new HttpError(409, 'demasiadas misiones');
-      if (opens) open++;
-      else if (change.state !== 'open' && before?.state === 'open') open--;
-      const closed = change.state !== 'open';
-      await items.updateOne(
-        { _id: `${boardId}:${change.id}` },
-        {
-          $set: {
-            board: boardId,
-            id: change.id,
-            v: change.v,
-            blob: change.blob,
-            state: change.state,
-            // Whoever closes it already has it.
-            seenBy: closed ? [memberId] : [],
-            expires: new Date(now().getTime() + (closed ? CLOSED_KEEP_MS : OPEN_KEEP_MS)),
-          },
+  for (const change of accepted) {
+    const closed = change.state !== 'open';
+    await items.updateOne(
+      { _id: `${boardId}:${change.id}` },
+      {
+        $set: {
+          board: boardId,
+          id: change.id,
+          v: change.v,
+          blob: change.blob,
+          state: change.state,
+          // Whoever closes it already has it.
+          seenBy: closed ? [memberId] : [],
+          expires: new Date(now().getTime() + (closed ? CLOSED_KEEP_MS : OPEN_KEEP_MS)),
         },
-        { upsert: true },
-      );
-      changed = true;
-    }
+      },
+      { upsert: true },
+    );
+    changed = true;
   }
 
-  const seenIds = seen.map((id) => `${boardId}:${hex(id, 32, 'seen')}`);
   if (seenIds.length) {
     await items.updateMany({ _id: { $in: seenIds }, state: { $ne: 'open' } }, { $addToSet: { seenBy: memberId } });
   }
+  // The members as they are now (someone else may have just joined).
+  const members = (await boards.findOne({ _id: boardId }, { projection: { members: 1 } }))?.members ?? board.members;
   await purge(items, boardId, members);
 
   // The data first and the version after: a device that reads in between
@@ -230,6 +232,23 @@ export async function syncMissions(db, body, { now = () => new Date() } = {}) {
     meta: after?.meta ?? meta,
     members: (after?.members ?? members).map((m) => ({ id: m.id, blob: m.blob })),
     missions: list.map((item) => ({ id: item.id, v: item.v, blob: item.blob, state: item.state })),
+  };
+}
+
+function cleanMeta(raw) {
+  if (typeof raw !== 'object') throw new HttpError(400, 'meta no válido');
+  return { v: version(raw.v, 'meta.v'), blob: blob(raw.blob, MAX_SMALL_BLOB, 'meta') };
+}
+
+function cleanChange(raw) {
+  if (!raw || typeof raw !== 'object') throw new HttpError(400, 'cambio no válido');
+  if (!STATES.includes(raw.state)) throw new HttpError(400, 'state no válido');
+  return {
+    id: hex(raw.id, 32, 'id'),
+    v: version(raw.v, 'v'),
+    state: raw.state,
+    // A deleted mission keeps nothing but the fact that it is gone.
+    blob: raw.state === 'gone' ? null : blob(raw.blob, MAX_BLOB, 'blob'),
   };
 }
 

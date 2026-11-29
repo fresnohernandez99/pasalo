@@ -254,8 +254,9 @@ export function deleteMission(board, id) {
   const index = board.missions.findIndex((mission) => mission.id === id);
   if (index === -1) return;
   const [mission] = board.missions.splice(index, 1);
-  // The others have to find out, unless it never left this device.
-  if (mission.synced) board.gone.push({ id: mission.id, v: mission.v + 1 });
+  // The others have to find out. Also when the server may not have it yet:
+  // a request carrying it can be on its way, or its answer may have been lost.
+  if (board.shared) board.gone.push({ id: mission.id, v: mission.v + 1 });
   commit(board);
 }
 
