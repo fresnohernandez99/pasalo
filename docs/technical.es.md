@@ -95,7 +95,8 @@ Las **Misiones** (el botón junto a Equipos y Transferencias) son mandados en un
 - **Una lista en cada misión**: lo que hay que hacer o comprar allí, para ir marcándolo.
 - **Misiones que vuelven**: ponle a una misión un número de días (7 para la compra de la semana, por ejemplo) y, al completarla, la siguiente queda en la agenda esos días después con la lista sin marcar. Sin editar ni crear nada otra vez.
 - **Una agenda** las agrupa por día: atrasadas, hoy, mañana y más adelante.
-- **Indicaciones**: *Empezar misión* calcula una ruta en coche, a pie o en bici y te guía giro a giro, con voz si la activas. Si te sales de la ruta, calcula otra.
+- **Indicaciones**: *Empezar misión* calcula una ruta en coche, a pie o en bici y te guía giro a giro, con voz si la activas. Si te sales de la ruta, calcula otra. En Android, si sales de la app mientras te guía, el mapa y el próximo giro siguen en una ventanita flotante sobre lo que abras después; tócala para volver. Las indicaciones y su voz también siguen con la app fuera de la vista o la pantalla apagada, con una notificación mientras tanto.
+- **Widget en la pantalla de inicio** (Android): muestra tu próxima misión y, mientras te guía, el próximo giro sobre una imagen del mapa que te sigue. Se añade desde los ajustes de la lista (**Añadir a la pantalla de inicio**) o desde los widgets del launcher; al tocarlo se abre Misiones.
 - **Recompensas**: cada tipo vale unos puntos, que la lista puede cambiar. Completar una misión da los puntos a quien la tenía asignada (o a quien la completó), y un marcador ordena a los miembros.
 - **Listas**: las misiones van en listas. Una lista se queda en tu equipo hasta que la compartes.
 

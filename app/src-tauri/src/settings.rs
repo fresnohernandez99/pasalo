@@ -80,6 +80,62 @@ pub async fn keep_alive(app: tauri::AppHandle, on: bool, media: u8) {
     let _ = (app, on, media);
 }
 
+/// Android: a mission is being travelled to (`on`) or not. While it is,
+/// leaving the app shrinks it to a small floating window (picture-in-picture)
+/// and guidance goes on with the app out of sight. Does nothing elsewhere.
+#[tauri::command]
+pub async fn guidance(app: tauri::AppHandle, on: bool) {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        app.state::<crate::android::Android>().guidance(on);
+    }
+    let _ = (app, on);
+}
+
+/// What the home-screen widget of the missions shows (Android; see
+/// `MissionsWidget.kt`). Returns how many widgets there are: none elsewhere.
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct MissionsWidget {
+    mode: String,
+    arrow: String,
+    title: String,
+    text: String,
+    sub: String,
+    /// A picture of the map (JPEG as base64), or empty to keep the one shown.
+    image: String,
+}
+
+/// Android: asks the launcher to put the missions widget on the home screen.
+/// False where that cannot be asked (and always outside Android).
+#[tauri::command]
+pub async fn missions_widget_pin(app: tauri::AppHandle) -> bool {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        return app.state::<crate::android::Android>().pin_missions_widget().await;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = app;
+        false
+    }
+}
+
+#[tauri::command]
+pub async fn missions_widget(app: tauri::AppHandle, state: MissionsWidget) -> u32 {
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        return app.state::<crate::android::Android>().missions_widget(state).await;
+    }
+    #[cfg(not(target_os = "android"))]
+    {
+        let _ = (app, state);
+        0
+    }
+}
+
 #[tauri::command]
 pub async fn snapshot(state: State<'_, AppState>) -> CmdResult<Snapshot> {
     let settings = state.settings.lock().unwrap().clone();

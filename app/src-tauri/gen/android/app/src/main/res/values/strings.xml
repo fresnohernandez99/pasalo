@@ -10,4 +10,8 @@
     <string name="notify_me">You</string>
     <string name="notify_answer">Answer</string>
     <string name="notify_decline">Decline</string>
+    <string name="service_guiding">Guiding you to a mission</string>
+    <string name="widget_name">Missions</string>
+    <string name="widget_description">Your next mission, and the map and next turn while you are on your way</string>
+    <string name="widget_open">Open Missions</string>
 </resources>

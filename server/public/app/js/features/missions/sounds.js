@@ -1,5 +1,6 @@
-// The sound of completing a mission: a short rising fanfare followed by a
-// shower of coins, one clink per few points earned. Everything is synthesised
+// The sounds of the missions: a tick for every item checked off and, for a
+// completed mission, a short rising fanfare followed by a shower of coins, one
+// clink per few points earned. Everything is synthesised
 // with the Web Audio API, so there are no audio files to load.
 
 let context = null;
@@ -47,6 +48,23 @@ function playTone(audio, { frequency, start, duration, type, volume }) {
   oscillator.connect(gain).connect(audio.destination);
   oscillator.start(start);
   oscillator.stop(start + duration);
+}
+
+const CHECK_BASE_HZ = 659.25; // E5
+const CHECK_MAX_STEPS = 12;
+
+/**
+ * The tick of an item checked off: two quick rising notes. `step` is how many
+ * items are ticked now, so the sound climbs a semitone with each one and the
+ * list is heard filling up. Needs `primeSounds` first.
+ */
+export function playCheck(step = 1) {
+  if (!context) return;
+  const audio = context;
+  const start = audio.currentTime + 0.01;
+  const frequency = CHECK_BASE_HZ * 2 ** (Math.min(Math.max(step, 1), CHECK_MAX_STEPS) / 12);
+  playTone(audio, { frequency, start, duration: 0.12, type: 'triangle', volume: 0.15 });
+  playTone(audio, { frequency: frequency * 1.5, start: start + 0.07, duration: 0.28, type: 'sine', volume: 0.13 });
 }
 
 /** Plays the fanfare and the coins for a reward of `points`. Needs `primeSounds` first. */

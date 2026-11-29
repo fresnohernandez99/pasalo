@@ -69,6 +69,29 @@ impl Android {
         let _ = self.0.run_mobile_plugin::<serde_json::Value>("keepAlive", Args { on, media });
     }
 
+    /// A mission is being travelled to or not (see `guidance` in PasaloPlugin.kt).
+    pub fn guidance(&self, on: bool) {
+        #[derive(serde::Serialize)]
+        struct Args {
+            on: bool,
+        }
+        let _ = self.0.run_mobile_plugin::<serde_json::Value>("guidance", Args { on });
+    }
+
+    /// Asks the launcher to add the missions widget; false if it cannot be asked.
+    pub async fn pin_missions_widget(&self) -> bool {
+        self.0.run_mobile_plugin_async::<Granted>("pinMissionsWidget", ()).await.is_ok_and(|g| g.granted)
+    }
+
+    /// Shows `state` on the home-screen widgets and returns how many there are.
+    pub async fn missions_widget(&self, state: crate::settings::MissionsWidget) -> u32 {
+        #[derive(Deserialize)]
+        struct Widgets {
+            widgets: u32,
+        }
+        self.0.run_mobile_plugin_async::<Widgets>("missionsWidget", state).await.map_or(0, |w| w.widgets)
+    }
+
     /// Si hay permiso para la red local (Android 17+); con `ask`, lo pide o
     /// abre los ajustes de la app si ya se negó para siempre.
     pub fn local_network(&self, ask: bool) -> bool {

@@ -2,6 +2,19 @@
 
 import { currentLang, t } from '../../i18n/index.js';
 
+// Building a date formatter is slow next to using one, and these run on every
+// position during guidance: each one is built once per language.
+const formatters = new Map();
+function dateFormat(name, options) {
+  const key = `${currentLang()}:${name}`;
+  let format = formatters.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(currentLang(), options);
+    formatters.set(key, format);
+  }
+  return format;
+}
+
 /** "350 m" below a kilometre (rounded to 10 m), "2.4 km" above. */
 export function formatDistance(meters) {
   if (meters < 1000) return `${Math.max(10, Math.round(meters / 10) * 10)} m`;
@@ -17,22 +30,22 @@ export function formatDuration(seconds) {
 }
 
 export function formatTime(date) {
-  return new Intl.DateTimeFormat(currentLang(), { hour: '2-digit', minute: '2-digit' }).format(new Date(date));
+  return dateFormat('time', { hour: '2-digit', minute: '2-digit' }).format(new Date(date));
 }
 
 /** "Saturday, 28 November". */
 export function formatDay(date) {
-  return new Intl.DateTimeFormat(currentLang(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(date));
+  return dateFormat('day', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(date));
 }
 
 /** "Sat 28". */
 export function formatWeekday(date) {
-  return new Intl.DateTimeFormat(currentLang(), { weekday: 'short', day: 'numeric' }).format(new Date(date));
+  return dateFormat('weekday', { weekday: 'short', day: 'numeric' }).format(new Date(date));
 }
 
 /** "28 Nov". */
 export function formatShortDate(date) {
-  return new Intl.DateTimeFormat(currentLang(), { day: 'numeric', month: 'short' }).format(new Date(date));
+  return dateFormat('short', { day: 'numeric', month: 'short' }).format(new Date(date));
 }
 
 /** Midnight (local time) at the start of the given date's day. */

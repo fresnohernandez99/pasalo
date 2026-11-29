@@ -16,6 +16,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- Guidance to a mission goes on with the app out of sight (PasaloService.kt). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Llamadas entrantes a pantalla completa, también con el teléfono bloqueado (Notifications.kt). -->
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
@@ -52,6 +54,7 @@
             android:label="@string/main_activity_title"
             android:name=".MainActivity"
             android:windowSoftInputMode="adjustResize"
+            android:supportsPictureInPicture="true"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -99,11 +102,24 @@
         <service
             android:name=".PasaloService"
             android:exported="false"
-            android:foregroundServiceType="specialUse|microphone|camera">
+            android:foregroundServiceType="specialUse|microphone|camera|location">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Keeps a peer-to-peer connection open so other devices can send files, messages and calls" />
         </service>
+
+        <!-- The home-screen widget of the missions (MissionsWidget.kt). -->
+        <receiver
+            android:name=".MissionsWidget"
+            android:label="@string/widget_name"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_missions_info" />
+        </receiver>
 
         <!-- «Rechazar» en la notificación de una llamada. -->
         <receiver

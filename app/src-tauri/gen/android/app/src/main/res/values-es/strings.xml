@@ -8,4 +8,8 @@
     <string name="notify_me">Tú</string>
     <string name="notify_answer">Contestar</string>
     <string name="notify_decline">Rechazar</string>
+    <string name="service_guiding">Guiándote a una misión</string>
+    <string name="widget_name">Misiones</string>
+    <string name="widget_description">Tu próxima misión, y el mapa y el próximo giro mientras vas de camino</string>
+    <string name="widget_open">Abrir Misiones</string>
 </resources>

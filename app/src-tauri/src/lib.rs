@@ -153,7 +153,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             settings::snapshot, settings::refresh, settings::set_name, settings::choose_dir, settings::open_dir,
             settings::reveal, settings::set_server, settings::set_multi_chat, settings::set_ps4_port, settings::set_lan, settings::storage_public, settings::local_network, settings::check_update,
-            settings::open_release, settings::open_photo_page, settings::keep_alive, settings::local_addresses,
+            settings::open_release, settings::open_photo_page, settings::keep_alive, settings::guidance, settings::missions_widget, settings::missions_widget_pin, settings::local_addresses,
             files::pick_files, files::pick_folder, files::share_take, files::send, files::send_text, files::probe, files::pause,
             files::resume, files::forget, files::transfer_decide, files::cancel_incoming,
             net::net_connect, net::net_direct, net::net_disconnect, net::partner_leave,

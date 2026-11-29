@@ -52,6 +52,22 @@ class KeepAliveArgs {
 }
 
 @InvokeArg
+class GuidanceArgs {
+  var on: Boolean = false
+}
+
+@InvokeArg
+class MissionsWidgetArgs {
+  var mode: String = ""
+  var arrow: String = ""
+  var title: String = ""
+  var text: String = ""
+  var sub: String = ""
+  /** A picture of the map (JPEG as base64), or empty to keep the one it has. */
+  var image: String = ""
+}
+
+@InvokeArg
 class LocalNetworkArgs {
   var ask: Boolean = false
 }
@@ -208,6 +224,7 @@ class PasaloPlugin(private val activity: Activity) : Plugin(activity) {
     when (intent?.action) {
       Notifications.ACTION_OPEN -> intent.getStringExtra(Notifications.EXTRA_PEER)?.let { deliver("open", peer = it) }
       Notifications.ACTION_ANSWER -> intent.getStringExtra(Notifications.EXTRA_CALL)?.let { deliver("answer", call = it) }
+      MissionsWidget.ACTION_OPEN -> deliver("missions")
       else -> return
     }
     intent.action = Intent.ACTION_MAIN
@@ -407,11 +424,65 @@ class PasaloPlugin(private val activity: Activity) : Plugin(activity) {
         ActivityCompat.requestPermissions(activity, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 4647)
         prefs().edit().putBoolean("asked_notifications", true).apply()
       }
-      PasaloService.start(activity, args.media)
-    } else {
-      PasaloService.stop(activity)
     }
+    PasaloService.keepAlive(activity, args.on, args.media)
     invoke.resolve()
+  }
+
+  /**
+   * A mission is being travelled to (`on`) or not. While it is, leaving the
+   * app shrinks it to a small floating window (see MainActivity.kt), and
+   * guidance goes on with the app out of sight (see PasaloService.kt).
+   */
+  @Command
+  fun guidance(invoke: Invoke) {
+    val args = invoke.parseArgs(GuidanceArgs::class.java)
+    PasaloService.guidance(activity, args.on)
+    activity.runOnUiThread {
+      (activity as? MainActivity)?.offerPictureInPicture(args.on)
+      invoke.resolve()
+    }
+  }
+
+  /**
+   * What the home-screen widget shows (see MissionsWidget.kt). Answers how
+   * many widgets there are, so the page does no work for none.
+   */
+  @Command
+  fun missionsWidget(invoke: Invoke) {
+    val args = invoke.parseArgs(MissionsWidgetArgs::class.java)
+    val count = MissionsWidget.count(activity)
+    if (count > 0) MissionsWidget.show(activity, args.mode, args.arrow, args.title, args.text, args.sub, args.image)
+    invoke.resolve(JSObject().put("widgets", count))
+  }
+
+  /**
+   * Asks the launcher to put the widget on the home screen (it shows its own
+   * dialog). Answers whether it could be asked at all.
+   */
+  @Command
+  fun pinMissionsWidget(invoke: Invoke) {
+    invoke.resolve(JSObject().put("granted", MissionsWidget.pin(activity)))
+  }
+
+  /** A position from the service, for a page that is out of sight (see position.js). */
+  private fun fix(latitude: Double, longitude: Double, accuracy: Float) {
+    webView?.evaluateJavascript("typeof pasaloFix === 'function' && pasaloFix($latitude, $longitude, $accuracy)", null)
+  }
+
+  /**
+   * The page is drawn again (or stops being drawn) while the app is a floating
+   * window: Android counts the app as paused there, and a paused WebView
+   * draws nothing.
+   */
+  private fun drawWhilePaused(on: Boolean) {
+    val view = webView ?: return
+    if (on) view.onResume() else view.onPause()
+  }
+
+  /** Tells the page it has become, or stopped being, a floating window. */
+  private fun floating(on: Boolean) {
+    webView?.evaluateJavascript("typeof pasaloPip === 'function' && pasaloPip($on)", null)
   }
 
   private fun setProximity(on: Boolean) {
@@ -471,6 +542,18 @@ class PasaloPlugin(private val activity: Activity) : Plugin(activity) {
 
     fun notificationAction(action: String, peer: String? = null, call: String? = null) {
       current?.deliver(action, peer, call)
+    }
+
+    fun drawWhilePaused(on: Boolean) {
+      current?.drawWhilePaused(on)
+    }
+
+    fun floating(on: Boolean) {
+      current?.floating(on)
+    }
+
+    fun fix(latitude: Double, longitude: Double, accuracy: Float) {
+      current?.fix(latitude, longitude, accuracy)
     }
   }
 

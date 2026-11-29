@@ -46,6 +46,24 @@
   .ms-panel { width: 380px; max-height: none; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
 }
 
+/* Editing a mission. On a phone the form is a screen of its own: the map and
+   the header step aside, and the map only comes back to choose the place.
+   On a wide window the form already has a column to itself. */
+.ms-form-head { justify-content: flex-start; }
+.ms-pick-map { align-self: flex-start; }
+.ms-pick-map .i { width: 16px; height: 16px; }
+@media (max-width: 859px) {
+  .missions.editing .ms-head,
+  .missions.editing .ms-map-area { display: none; }
+  .missions.editing .ms-panel { flex: 1; max-height: none; padding-top: max(10px, var(--safe-top)); border-radius: 0; box-shadow: none; }
+  .missions.editing .ms-form { flex: 1; }
+  /* Save and cancel stay in reach however long the form is. */
+  .missions.editing .ms-form > .ms-actions { position: sticky; bottom: calc(-14px - var(--nav)); margin: auto -14px calc(-14px - var(--nav)); padding: 10px 14px calc(10px + var(--nav)); background: var(--surface); border-top: 1px solid var(--border); }
+}
+@media (min-width: 860px) {
+  .ms-form-head .icon-btn, .ms-pick-map { display: none; }
+}
+
 .missions.navigating .ms-head,
 .missions.navigating .ms-panel,
 .missions.navigating .ms-places { display: none; }
@@ -100,6 +118,13 @@
 .ms-checks label span { min-width: 0; overflow-wrap: anywhere; }
 .ms-checks input[type="checkbox"] { flex: none; width: 20px; height: 20px; padding: 0; accent-color: var(--accent); }
 .ms-check-done span { color: var(--muted); text-decoration: line-through; }
+/* An item just ticked: the box pops, the row lights up and the line is drawn across the text. */
+.ms-check-ticked { border-radius: var(--radius-sm); animation: ms-check-flash .7s ease-out; }
+.ms-check-ticked input[type="checkbox"] { animation: ms-check-pop .35s cubic-bezier(.2, .9, .3, 1.6); }
+.ms-check-ticked label span { background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 100% 2px; -webkit-box-decoration-break: clone; box-decoration-break: clone; text-decoration-color: transparent; animation: ms-check-strike .4s ease-out; }
+@keyframes ms-check-flash { from { background-color: color-mix(in srgb, var(--accent) 30%, transparent); } }
+@keyframes ms-check-pop { from { transform: scale(.4); } 60% { transform: scale(1.35); } }
+@keyframes ms-check-strike { from { background-size: 0 2px; color: var(--text); } }
 .ms-check-add { display: flex; gap: 8px; align-items: center; }
 .ms-check-add input { flex: 1; min-width: 0; background: var(--surface); }
 .ms-check-add .i { width: 18px; height: 18px; }
@@ -148,12 +173,16 @@
 .ms-pin { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--pin-color); color: #0b1220; box-shadow: 0 2px 8px rgb(0 0 0 / .5); cursor: pointer; }
 .ms-pin svg { width: 18px; height: 18px; }
 .ms-pin--selected { width: 46px; height: 46px; z-index: 1; box-shadow: 0 0 0 5px rgb(255 255 255 / .55), 0 2px 8px rgb(0 0 0 / .5); }
-.ms-pin--active { animation: ms-pulse 1.4s ease-out infinite; }
+/* Nothing over the map animates without end: that would make the whole map
+   be drawn again on every frame (see map.js). A still ring marks the mission
+   someone is on. */
+.ms-pin--active { box-shadow: 0 0 0 5px rgb(47 107 255 / .45), 0 2px 8px rgb(0 0 0 / .5); }
 .ms-pin--done { opacity: .5; }
-@keyframes ms-pulse {
-  from { box-shadow: 0 0 0 0 rgb(47 107 255 / .7); }
-  to { box-shadow: 0 0 0 16px rgb(47 107 255 / 0); }
-}
+/* Where the user is. */
+.ms-me { width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #2f6bff; box-shadow: 0 0 0 7px rgb(47 107 255 / .22), 0 1px 4px rgb(0 0 0 / .45); pointer-events: none; }
+.ms-me--hidden { display: none; }
+.maplibregl-ctrl-group button.ms-locate { display: grid; place-items: center; color: #333; }
+.ms-locate svg { width: 18px; height: 18px; }
 .ms-draft-pin { width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 6px rgb(47 107 255 / .35); }
 .ms-traveller { width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 2px 8px rgb(0 0 0 / .5); }
 /* Arrowhead pointing in the direction of travel. */
@@ -187,6 +216,8 @@
 .ms-hud-footer .icon-btn { color: var(--muted); }
 .ms-hud-footer .icon-btn[aria-pressed="true"] { color: var(--accent); }
 .ms-hud > .ms-hud-hint { align-self: center; width: auto; margin: 8px auto auto; padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent); font-size: 13px; pointer-events: none; }
+/* The camera follows the traveller: no "where am I" button, which would sit under the banner. */
+.missions.navigating .maplibregl-ctrl-top-right { display: none; }
 /* Keep the map's attribution visible above the guidance footer. */
 .missions.navigating .maplibregl-ctrl-bottom-right { bottom: calc(84px + var(--nav)); }
 .ms-spinner { flex: none; width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: ms-spin .8s linear infinite; }
@@ -207,5 +238,36 @@
 @keyframes ms-complete-sweep { from { opacity: 0; transform: scale(1.25, .2); } }
 @keyframes ms-complete-bump { from { transform: scale(1.18); } }
 @media (prefers-reduced-motion: reduce) {
-  .ms-complete, .ms-complete-banner, .ms-complete-points.bump, .ms-pin--active { animation: none; }
+  .ms-complete, .ms-complete-banner, .ms-complete-points.bump { animation: none; }
+  .ms-check-ticked, .ms-check-ticked input[type="checkbox"], .ms-check-ticked label span, .ms-autodone, .ms-autodone-card { animation: none; }
 }
+
+/* ---------- everything ticked: the mission is about to complete itself ---------- */
+
+.ms-autodone { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; padding: 16px; background: rgb(0 0 0 / .55); animation: ms-complete-fade .2s ease-out; }
+.ms-autodone p { margin: 0; }
+.ms-autodone-card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(100%, 300px); padding: 22px 18px 16px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-2, 0 12px 40px rgb(0 0 0 / .35)); text-align: center; animation: ms-autodone-in .25s cubic-bezier(.2, .9, .3, 1.2); }
+.ms-autodone-ring { position: relative; display: grid; place-items: center; width: 96px; height: 96px; margin-bottom: 4px; }
+.ms-autodone-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ms-autodone-ring circle { fill: none; stroke-width: 6; }
+.ms-autodone-ring .track { stroke: var(--surface-2); }
+.ms-autodone-ring .fill { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: 0; animation: ms-autodone-fill var(--ms-autodone-time, 3s) linear; }
+.ms-autodone-ring span { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ms-autodone-title { font-size: 18px; font-weight: 700; }
+.ms-autodone-card button { align-self: stretch; margin-top: 8px; }
+@keyframes ms-autodone-fill { from { stroke-dashoffset: 100; } }
+@keyframes ms-autodone-in { from { opacity: 0; transform: scale(.9); } }
+
+/* ---------- the floating map (Android picture-in-picture) ---------- */
+/* The whole app is shrunk to a small window: only the map and the next turn. */
+
+.missions.pip .ms-hud { padding: 6px; }
+.missions.pip .ms-hud-footer,
+.missions.pip .ms-hud-hint,
+.missions.pip .ms-notice { display: none; }
+.missions.pip .ms-hud-banner { gap: 8px; padding: 6px 10px; border-radius: 12px; font-size: 12px; }
+.missions.pip .ms-hud-banner p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.missions.pip .ms-hud-icon { width: 26px; height: 26px; }
+.missions.pip .ms-hud-distance { font-size: 17px; }
+.missions.pip .ms-spinner { width: 16px; height: 16px; }
+.missions.pip .maplibregl-ctrl-bottom-right { bottom: 0; }

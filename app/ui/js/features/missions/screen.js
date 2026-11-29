@@ -11,7 +11,9 @@ import { $, $$, esc } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
 import { invoke } from '../../lib/tauri.js';
 import { toast } from '../../lib/toast.js';
+import { app } from '../../state.js';
 import { onBack, updateLayers } from '../nav.js';
+import { onNotification } from '../notify.js';
 import { devMode } from './config.js';
 import {
   combine,
@@ -42,10 +44,11 @@ import {
   typeBadge,
 } from './model.js';
 import { POSITION_SOURCES, createNavigation } from './navigation.js';
+import { watchDevicePosition } from './position.js';
 import { fetchPlacePhotos } from './place-photos.js';
 import { PLACE_CATEGORIES, PLACE_CATEGORY_IDS, loadVisibleCategories, saveVisibleCategories } from './places.js';
 import { TRAVEL_MODES } from './routing.js';
-import { completionTiming, playMissionComplete, primeSounds } from './sounds.js';
+import { completionTiming, playCheck, playMissionComplete, primeSounds } from './sounds.js';
 import {
   addCheck,
   boards,
@@ -85,7 +88,9 @@ const panelEl = $('#ms-panel');
  * What the panel is showing:
  *   { kind: 'agenda' }
  *   { kind: 'detail', id }
- *   { kind: 'edit', id }          editing a mission (see `form`)
+ *   { kind: 'edit', id }          editing a mission (see `form`): on a phone this
+ *                                 takes the whole screen, and the map only comes
+ *                                 back to choose the place (see `pickingPlace`)
  *   { kind: 'new-type' }          adding a mission, step 1: its type
  *   { kind: 'new-place', type }   step 2: its place
  *   { kind: 'new-here', place }   adding one at a point tapped on the map: only the type is left
@@ -95,6 +100,8 @@ const panelEl = $('#ms-panel');
 let panel = { kind: 'agenda' };
 /** The mission being edited: its fields as the form has them, and its place. */
 let form = null;
+/** While editing: the form stepped aside and the map is shown to choose the place on it. */
+let pickingPlace = false;
 /** Results of the place search box. */
 let results = [];
 let searchTimer = null;
@@ -105,6 +112,21 @@ let photos = { key: '', list: [] };
 let map = null;
 let mapStarted = false;
 let mapFailed = false;
+/** Counts the maps asked for, so one that arrives after it was given up is dropped. */
+let mapRequest = 0;
+/**
+ * The map (and the memory it takes) is freed this long after the missions
+ * are closed: going back in right away finds it as it was.
+ */
+const MAP_LINGER_MS = 20_000;
+let mapReleaseTimer = null;
+/** Stops the position updates that move the user's dot, while the missions are open. */
+let stopUserWatch = null;
+/** The user's latest position, kept for a map that is not ready yet. */
+let userFix = null;
+/** Whether the system was told it may show the floating map, and whether it is showing it. */
+let floatingOffered = false;
+let floating = false;
 
 let travelMode = TRAVEL_MODES.includes(localStorage.getItem(TRAVEL_MODE_STORAGE_KEY)) ? localStorage.getItem(TRAVEL_MODE_STORAGE_KEY) : 'car';
 let positionSource = 'gps';
@@ -134,6 +156,7 @@ export function openMissions(boardId) {
     screen.hidden = false;
     updateLayers($('#ms-close'));
     startPolling();
+    watchUser();
     startMap();
   } else if (boardId) {
     show({ kind: 'agenda' });
@@ -144,32 +167,68 @@ export function openMissions(boardId) {
 
 function closeMissions() {
   if (!isOpen()) return false;
+  cancelAutoComplete();
   if (isNavigating()) endNavigation();
   stopPolling();
+  // Nothing of the missions is on screen any more: let go of the GPS now and
+  // of the map in a moment.
+  stopUserWatch?.();
+  stopUserWatch = null;
+  mapReleaseTimer = setTimeout(releaseMap, MAP_LINGER_MS);
   screen.hidden = true;
   updateLayers();
   return true;
 }
 
+/**
+ * Follows the user's position to draw it on the map. With `announce`, a
+ * failure is told to the user (they asked where they are).
+ */
+function watchUser(announce = false) {
+  stopUserWatch?.();
+  let told = !announce;
+  stopUserWatch = watchDevicePosition(
+    (fix) => {
+      userFix = fix;
+      map?.setUserPosition(fix);
+    },
+    (error) => {
+      if (told) return;
+      told = true;
+      toast(t(`missions.nav.error.${error.code}`), true);
+    },
+  );
+}
+
 function startMap() {
+  clearTimeout(mapReleaseTimer);
   if (mapStarted) return;
   mapStarted = true;
+  const request = ++mapRequest;
   createMissionMap($('#ms-map'), {
     onMapClick,
     onSelectMission: (id) => {
       const mission = findMission(board(), id);
       if (mission && !isNavigating()) showMission(mission);
     },
+    onLocate: () => watchUser(true),
   }).then(
     (created) => {
+      if (request !== mapRequest) {
+        created.destroy(); // Closed and released while it was loading.
+        return;
+      }
       map = created;
       mapFailed = false;
       drawNotice();
       map.setPlaces(visiblePlaces);
+      if (userFix) map.setUserPosition(userFix);
+      if (floating) map.setCompact(true);
       drawMap();
     },
     (err) => {
       console.error(err);
+      if (request !== mapRequest) return;
       mapStarted = false;
       mapFailed = true;
       drawNotice();
@@ -177,11 +236,20 @@ function startMap() {
   );
 }
 
+function releaseMap() {
+  if (isOpen()) return;
+  mapRequest += 1;
+  map?.destroy();
+  map = null;
+  mapStarted = false;
+}
+
 // Back: out of guidance, then back to the agenda, then out of the screen.
 onBack(() => {
   if (!isOpen()) return false;
   if (isNavigating()) endNavigation();
   else if (!$('#ms-places-menu').hidden) $('#ms-places-menu').hidden = true;
+  else if (panel.kind === 'edit' && pickingPlace) setPickingPlace(false);
   else if (panel.kind === 'edit') showMission(panelMission());
   else if (panel.kind !== 'agenda') show({ kind: 'agenda' });
   else closeMissions();
@@ -197,6 +265,7 @@ $('#ms-points').addEventListener('click', () => show(panel.kind === 'rewards' ? 
 function show(next) {
   panel = next;
   form = null;
+  pickingPlace = false;
   results = [];
   clearTimeout(searchTimer);
   searchAbort?.abort();
@@ -214,6 +283,7 @@ function showMission(mission) {
 
 function editMission(mission) {
   panel = { kind: 'edit', id: mission.id };
+  pickingPlace = false;
   results = [];
   form = {
     title: mission.title,
@@ -229,6 +299,14 @@ function editMission(mission) {
   };
   render();
   map?.focus(mission);
+}
+
+/** While editing, swaps the form for the map (to choose the place on it) and back. */
+function setPickingPlace(on) {
+  pickingPlace = on;
+  results = [];
+  render();
+  if (on && form) map?.focus(form.place);
 }
 
 /** Creates a mission of `type` at `place` with default values, and opens it. */
@@ -334,13 +412,134 @@ function onNavigation(state) {
   const was = isNavigating();
   nav = state;
   screen.classList.toggle('navigating', isNavigating());
+  tellGuidance(nav.status === 'navigating');
   drawHud();
   drawMap();
+  drawWidget();
   if (was !== isNavigating()) {
     render();
     map?.resize();
   }
 }
+
+// ---------- the floating map ----------
+//
+// On Android, leaving the app during guidance shrinks it to a small window
+// that floats over whatever is opened next (picture-in-picture), showing the
+// map and the next turn. The system does the shrinking: the app only says
+// when a mission is being travelled to (`guidance`) and is told when it
+// happened (`pasaloPip`). The same call lets guidance go on with the app out
+// of sight, which is what keeps the home-screen widget up to date.
+
+function tellGuidance(on) {
+  if (on === floatingOffered) return;
+  floatingOffered = on;
+  invoke('guidance', { on }).catch(() => {});
+}
+
+window.pasaloPip = (on) => {
+  floating = !!on;
+  document.documentElement.classList.toggle('pip', floating);
+  screen.classList.toggle('pip', floating);
+  map?.setCompact(floating);
+  drawWidget(true);
+};
+
+// ---------- the home-screen widget (Android) ----------
+//
+// It shows what the page tells it (`missions_widget`): during guidance the
+// next turn over a picture of the map, otherwise the next mission. Nothing is
+// sent while there is no widget, and the picture is only made while the app
+// itself is not what is being looked at (floating, or out of sight).
+
+/** Arrow drawn for each turn shape. */
+const WIDGET_ARROW = {
+  depart: '↑',
+  straight: '↑',
+  'slight-right': '↗',
+  right: '→',
+  'sharp-right': '↘',
+  uturn: '↓',
+  'sharp-left': '↙',
+  left: '←',
+  'slight-left': '↖',
+  roundabout: '↻',
+  arrive: '⚑',
+};
+/** During guidance the widget is brought up to date at most this often. */
+const WIDGET_INTERVAL_MS = 3_000;
+const WIDGET_TIMEOUT_MS = 5_000;
+/** How many widgets there are; null when not known (it is asked again whenever the app comes or goes). */
+let widgetCount = null;
+let widgetKey = '';
+let widgetSentAt = 0;
+let widgetBusy = false;
+
+/** The open mission that is due first, in any list. */
+function nextMission() {
+  let next = null;
+  for (const owner of boards()) {
+    for (const mission of owner.missions) {
+      if (mission.status !== 'done' && (!next || mission.dueAt < next.dueAt)) next = mission;
+    }
+  }
+  return next;
+}
+
+function widgetState() {
+  const guided = isNavigating() ? findMission(board(), nav.missionId) : null;
+  const { status, route, progress } = nav;
+  if (guided && status === 'navigating' && route && progress) {
+    const step = route.steps[progress.nextStepIndex];
+    return {
+      mode: 'guide',
+      arrow: WIDGET_ARROW[step?.kind] ?? '↑',
+      title: formatDistance(progress.distanceToNextStepMeters),
+      text: step?.instruction ?? '',
+      sub: `${formatDuration(progress.remainingSeconds)} · ${formatDistance(progress.remainingMeters)} · ${guided.title}`,
+    };
+  }
+  if (guided && status === 'arrived') {
+    return { mode: 'next', arrow: '', title: t('missions.nav.arrived'), text: guided.title, sub: '' };
+  }
+  const next = nextMission();
+  if (!next) return { mode: 'next', arrow: '', title: t('missions.widget.empty'), text: '', sub: '' };
+  return { mode: 'next', arrow: '', title: next.title, text: `${formatWeekday(new Date(next.dueAt))} · ${formatTime(next.dueAt)}`, sub: next.address ?? '' };
+}
+
+/** Brings the widget up to date if what it shows changed. With `now`, without waiting for its turn. */
+async function drawWidget(now = false) {
+  if (widgetCount === 0 || widgetBusy) return;
+  const state = widgetState();
+  const guiding = state.mode === 'guide' && nav.status === 'navigating';
+  const key = JSON.stringify(state);
+  const moving = guiding && key !== widgetKey;
+  if (!now && key === widgetKey) return;
+  if (!now && moving && widgetCount !== null && Date.now() - widgetSentAt < WIDGET_INTERVAL_MS) return;
+  widgetBusy = true;
+  try {
+    // The first time only asks whether there is a widget at all.
+    const picture = guiding && widgetCount && map && (floating || document.hidden) ? await map.snapshot() : null;
+    const image = picture ? picture.slice(picture.indexOf(',') + 1) : '';
+    // An answer that never comes (the app is still starting) must not leave the widget waiting for ever.
+    const late = new Promise((_, reject) => setTimeout(reject, WIDGET_TIMEOUT_MS));
+    widgetCount = await Promise.race([invoke('missions_widget', { state: { ...state, image } }), late]);
+    widgetKey = key;
+    widgetSentAt = Date.now();
+  } catch {
+    // It did not get through: the next change tries again.
+  } finally {
+    widgetBusy = false;
+  }
+}
+
+// A widget may have been added, or removed, while the app was not in front.
+document.addEventListener('visibilitychange', () => {
+  if (widgetCount === 0) widgetCount = null;
+  drawWidget(true);
+});
+// A tap on the widget.
+onNotification('missions', () => openMissions());
 
 /** Where the traveller is drawn: on the route line while close to it, on the raw position otherwise. */
 function traveller() {
@@ -431,11 +630,18 @@ function drawHud() {
     iconBox.dataset.kind = step?.kind ?? '';
     iconBox.innerHTML = step ? maneuverIcon(step.kind) : '';
   }
-  $('#ms-hud-distance').textContent = formatDistance(progress.distanceToNextStepMeters);
-  $('#ms-hud-instruction').textContent = nav.rerouting ? t('missions.nav.rerouting') : (step?.instruction ?? '');
-  $('#ms-hud-summary').textContent = `${formatDuration(progress.remainingSeconds)} · ${formatDistance(progress.remainingMeters)}`;
+  // This runs on every position: only what changed is written, as writing a
+  // text over the map makes it be drawn again.
+  setText('#ms-hud-distance', formatDistance(progress.distanceToNextStepMeters));
+  setText('#ms-hud-instruction', nav.rerouting ? t('missions.nav.rerouting') : (step?.instruction ?? ''));
+  setText('#ms-hud-summary', `${formatDuration(progress.remainingSeconds)} · ${formatDistance(progress.remainingMeters)}`);
   const arrival = formatTime(new Date(Date.now() + progress.remainingSeconds * 1000));
-  $('#ms-hud-sub').textContent = `${findMission(board(), nav.missionId)?.title ?? ''} · ${t('missions.nav.arrival')} ${arrival}`;
+  setText('#ms-hud-sub', `${findMission(board(), nav.missionId)?.title ?? ''} · ${t('missions.nav.arrival')} ${arrival}`);
+}
+
+function setText(selector, text) {
+  const element = $(selector);
+  if (element.textContent !== text) element.textContent = text;
 }
 
 function drawMute() {
@@ -740,17 +946,30 @@ function whenHtml(value) {
     </div>`;
 }
 
+/** The step of the form that chooses the place: the map is in view, to tap on it. */
+function pickPlaceHtml() {
+  return `
+    <header class="ms-panel-head"><h2>${esc(t('missions.form.where'))}</h2>
+      <button type="button" class="primary small" data-act="pick-done">${esc(t('missions.form.place_done'))}</button></header>
+    <div class="field">${searchHtml()}</div>
+    <p class="ms-location">${esc(form.place.label || t('missions.form.location_set'))}</p>`;
+}
+
 function formHtml(owner) {
   return `
     <form data-form="mission" class="ms-form">
-      <header class="ms-panel-head"><h2>${esc(t('missions.form.edit_title'))}</h2></header>
+      <header class="ms-panel-head ms-form-head">
+        <button type="button" class="icon-btn" data-act="cancel-edit" title="${esc(t('missions.back'))}" aria-label="${esc(t('missions.back'))}">${icon('back')}</button>
+        <h2 class="grow">${esc(t('missions.form.edit_title'))}</h2>
+      </header>
       <label class="field"><span>${esc(t('missions.form.title'))}</span>
         <input data-keep="title" data-field="title" maxlength="${MAX_TITLE}" required value="${esc(form.title)}"></label>
       <div class="field"><span>${esc(t('missions.form.type'))}</span>${typeGridHtml(owner, 'form-type', form.type)}</div>
       <div class="field"><span>${esc(t('missions.form.when'))}</span>${whenHtml(form.dueAt)}</div>
       <div class="field"><span>${esc(t('missions.form.where'))}</span>
         ${searchHtml()}
-        <p class="ms-location">${esc(form.place.label || t('missions.form.location_set'))}</p></div>
+        <p class="ms-location">${esc(form.place.label || t('missions.form.location_set'))}</p>
+        <button type="button" class="ghost small ms-pick-map" data-act="pick-map">${icon('pin')}${esc(t('missions.form.pick_on_map'))}</button></div>
       <div class="ms-field-row">
         <label class="field"><span>${esc(t('missions.form.assignee'))}</span>
           <select data-keep="assignee" data-field="assigneeId">
@@ -826,7 +1045,15 @@ function boardsHtml(owner) {
       <button type="button" class="primary" data-act="invite">${esc(t('missions.boards.invite'))}</button>
       <button type="button" class="danger" data-act="leave">${esc(t(owner.shared ? 'missions.boards.leave' : 'missions.boards.delete'))}</button>
     </div>
-    <p class="sub">${esc(t(owner.shared ? 'missions.boards.shared_hint' : 'missions.boards.local_hint'))}</p>`;
+    <p class="sub">${esc(t(owner.shared ? 'missions.boards.shared_hint' : 'missions.boards.local_hint'))}</p>
+    ${
+      // The Android app only: nowhere else is there a home screen to put it on.
+      app.settings?.mobile && !app.settings?.web
+        ? `<h2>${esc(t('missions.widget.title'))}</h2>
+           <p class="sub">${esc(t('missions.widget.hint'))}</p>
+           <div class="ms-actions"><button type="button" class="ghost" data-act="widget">${esc(t('missions.widget.add'))}</button></div>`
+        : ''
+    }`;
 }
 
 function panelHtml(owner) {
@@ -854,7 +1081,7 @@ function panelHtml(owner) {
     case 'boards':
       return boardsHtml(owner);
     case 'edit':
-      if (mission && form) return formHtml(owner);
+      if (mission && form) return pickingPlace ? pickPlaceHtml() : formHtml(owner);
       break;
     case 'detail':
       if (mission) return detailHtml(owner, mission);
@@ -867,6 +1094,7 @@ let lastHtml = '';
 let lastPanelKey = '';
 
 function render() {
+  reviewAutoComplete();
   if (!isOpen()) {
     drawBadge();
     return;
@@ -889,6 +1117,13 @@ function render() {
       : t('missions.boards.waiting');
   $('#ms-points-count').textContent = pointsByMember(owner.missions).get(myId()) ?? 0;
 
+  // The form is a screen of its own on a phone (see missions.css).
+  const editing = panel.kind === 'edit' && !pickingPlace;
+  if (editing !== screen.classList.contains('editing')) {
+    screen.classList.toggle('editing', editing);
+    map?.resize();
+  }
+
   const html = panelHtml(owner);
   if (html !== lastHtml) {
     lastHtml = html;
@@ -896,7 +1131,7 @@ function render() {
     const kept = new Map($$('[data-keep]', panelEl).map((el) => [el.dataset.keep, el.value]));
     const active = document.activeElement;
     const focused = panelEl.contains(active) ? { key: active.dataset.keep, start: active.selectionStart, end: active.selectionEnd } : null;
-    const panelKey = `${owner.id}:${panel.kind}:${panel.id ?? ''}`;
+    const panelKey = `${owner.id}:${panel.kind}:${panel.id ?? ''}:${pickingPlace}`;
     const scroll = panelKey === lastPanelKey ? panelEl.scrollTop : 0;
     panelEl.innerHTML = html;
     if (panelKey === lastPanelKey) {
@@ -1035,13 +1270,19 @@ panelEl.addEventListener('click', async (ev) => {
       }
       break;
     case 'check-toggle':
-      if (mission) toggleCheck(owner, mission.id, target.dataset.check);
+      if (mission) tickCheck(owner, mission, target.dataset.check);
       break;
     case 'check-remove':
       if (mission) removeCheck(owner, mission.id, target.dataset.check);
       break;
     case 'cancel-edit':
       showMission(mission);
+      break;
+    case 'pick-map':
+      setPickingPlace(true);
+      break;
+    case 'pick-done':
+      setPickingPlace(false);
       break;
     case 'form-type':
       form.type = target.dataset.type;
@@ -1062,6 +1303,10 @@ panelEl.addEventListener('click', async (ev) => {
       break;
     case 'invite':
       inviteFromBoard(owner);
+      break;
+    case 'widget':
+      // The launcher shows its own dialog; if it has none, say how to do it by hand.
+      if (!(await invoke('missions_widget_pin').catch(() => false))) toast(t('missions.widget.manual'));
       break;
     case 'leave':
       if (await confirm(t(owner.shared ? 'missions.boards.leave_confirm' : 'missions.boards.delete_confirm', { name: owner.name }), t(owner.shared ? 'missions.boards.leave' : 'missions.boards.delete'))) {
@@ -1180,6 +1425,91 @@ panelEl.addEventListener('change', (ev) => {
   }
 });
 
+// ---------- checklist ----------
+
+/**
+ * Ticks or unticks an item of the checklist. Called straight from a click, so
+ * sound is allowed. A tick is heard and seen; the one that fills the list
+ * offers to complete the mission.
+ */
+function tickCheck(owner, mission, checkId) {
+  primeSounds();
+  const updated = toggleCheck(owner, mission.id, checkId);
+  if (!updated?.checks.find((check) => check.id === checkId)?.done) return;
+  const { done, total } = checkProgress(updated);
+  playCheck(done);
+  // The panel was drawn again with the item ticked: animate that row.
+  render();
+  const row = $$('[data-act="check-toggle"]', panelEl).find((el) => el.dataset.check === checkId)?.closest('li');
+  row?.classList.add('ms-check-ticked');
+  if (done === total && updated.status !== 'done') startAutoComplete(updated);
+}
+
+/** How long a mission with everything ticked waits before completing itself. */
+const AUTO_COMPLETE_MS = 3000;
+/** The mission about to complete itself, if any: `{ missionId, timers }`. */
+let autoComplete = null;
+
+/** The mission, while it is open with a checklist that is all ticked. */
+function readyToComplete(missionId) {
+  const mission = findMission(board(), missionId);
+  if (!mission || mission.status === 'done') return null;
+  const { done, total } = checkProgress(mission);
+  return total > 0 && done === total ? mission : null;
+}
+
+/**
+ * Everything on the list is ticked: a ring fills for a few seconds and then the
+ * mission is completed. "Cancel" leaves it open, to be closed by hand.
+ */
+function startAutoComplete(mission) {
+  cancelAutoComplete();
+  const box = $('#ms-autodone');
+  const seconds = Math.round(AUTO_COMPLETE_MS / 1000);
+  box.style.setProperty('--ms-autodone-time', `${AUTO_COMPLETE_MS}ms`);
+  box.innerHTML = `
+    <div class="ms-autodone-card">
+      <div class="ms-autodone-ring">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle class="track" cx="32" cy="32" r="28"/><circle class="fill" cx="32" cy="32" r="28" pathLength="100"/></svg>
+        <span id="ms-autodone-count">${seconds}</span>
+      </div>
+      <p class="ms-autodone-title">${esc(t('missions.autodone.title'))}</p>
+      <p class="sub">${esc(t('missions.autodone.sub', { title: mission.title }))}</p>
+      <button type="button" class="ghost" id="ms-autodone-cancel">${esc(t('btn.cancel'))}</button>
+    </div>`;
+  box.hidden = false;
+  const timers = [];
+  for (let left = seconds - 1; left >= 1; left--) {
+    timers.push(setTimeout(() => ($('#ms-autodone-count').textContent = left), AUTO_COMPLETE_MS - left * 1000));
+  }
+  timers.push(setTimeout(finishAutoComplete, AUTO_COMPLETE_MS));
+  autoComplete = { missionId: mission.id, timers };
+}
+
+function cancelAutoComplete() {
+  if (!autoComplete) return;
+  autoComplete.timers.forEach(clearTimeout);
+  autoComplete = null;
+  $('#ms-autodone').hidden = true;
+}
+
+/** Something changed: the countdown only goes on while its mission is still open and all ticked. */
+function reviewAutoComplete() {
+  if (autoComplete && !(isOpen() && readyToComplete(autoComplete.missionId))) cancelAutoComplete();
+}
+
+function finishAutoComplete() {
+  const mission = autoComplete && readyToComplete(autoComplete.missionId);
+  cancelAutoComplete();
+  if (!mission) return;
+  if (isNavigating() && nav.missionId === mission.id) completeNavigation();
+  else completeMission(mission);
+}
+
+$('#ms-autodone').addEventListener('click', (ev) => {
+  if (ev.target.closest('#ms-autodone-cancel')) cancelAutoComplete();
+});
+
 // ---------- mission complete ----------
 
 /** How long the celebration stays before leaving by itself. A tap dismisses it sooner. */
@@ -1234,6 +1564,7 @@ $('#open-missions').addEventListener('click', () => openMissions());
 on('missions', () => {
   if (isOpen()) render();
   else drawBadge();
+  drawWidget();
 });
 on('missions-sync', () => isOpen() && drawNotice());
 // Every text of the panel is drawn here: draw it again in the new language.
@@ -1243,10 +1574,13 @@ on('lang', () => {
     render();
     drawHud();
   }
+  drawWidget();
 });
 
 drawBadge();
-// Lists shared with others: one look at start, so the home button counts what is due.
+// Lists shared with others: one look at start, so the home button counts what
+// is due. The widget is brought up to date then too, once the app is ready.
 setTimeout(() => {
   if (boards().some((b) => b.shared)) syncAll();
+  drawWidget(true);
 }, 4000);

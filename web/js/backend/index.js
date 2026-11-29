@@ -471,6 +471,10 @@ const commands = {
   open_release: ({ url }) => {
     window.open(url, '_blank', 'noopener');
   },
+  // The floating map and the home-screen widget are Android's: nothing to do in a browser.
+  guidance: () => {},
+  missions_widget: () => 0,
+  missions_widget_pin: () => false,
   open_photo_page: ({ url }) => {
     if (String(url).startsWith('https://commons.wikimedia.org/')) window.open(url, '_blank', 'noopener');
   },

@@ -203,9 +203,17 @@ export function createNavigation(onChange) {
       }
       // In manual mode positions arrive through `setManualPosition`.
 
-      // Keep the screen on while guiding, where the system allows it.
-      session.wakeLock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
-      if (!isCurrent()) session.wakeLock?.release().catch(() => {});
+      // Keep the screen on while guiding, where the system allows it. The
+      // system drops the lock whenever the app leaves the screen, so it is
+      // asked for again each time the app is back.
+      const keepScreenOn = async () => {
+        if (document.hidden || !isCurrent() || session.arrived) return;
+        const lock = (await navigator.wakeLock?.request('screen').catch(() => null)) ?? null;
+        if (isCurrent() && !session.arrived) session.wakeLock = lock;
+        else lock?.release().catch(() => {});
+      };
+      document.addEventListener('visibilitychange', keepScreenOn, { signal: session.abort.signal });
+      await keepScreenOn();
     } catch (error) {
       if (!isCurrent()) return;
       endSession();

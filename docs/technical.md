@@ -95,7 +95,8 @@ On Android, allow the microphone (and the camera for video). Desktop calls have 
 - **A checklist in each mission**: what has to be done or bought there, ticked off as you go.
 - **Missions that come back**: give a mission a number of days (say 7 for the weekly shop) and, when it is completed, the next one is put on the calendar that many days later with its checklist cleared. Nothing to edit or create again.
 - **An agenda** groups them by day: overdue, today, tomorrow and later.
-- **Guidance**: *Start mission* plans a route by car, on foot or by bike and guides you turn by turn, with a voice if you turn it on. Leaving the route plans a new one.
+- **Guidance**: *Start mission* plans a route by car, on foot or by bike and guides you turn by turn, with a voice if you turn it on. Leaving the route plans a new one. On Android, leaving the app while being guided keeps the map and the next turn in a small floating window over whatever you open next; tap it to come back. Guidance and its voice also go on with the app out of sight or the screen off, with a notification while they do.
+- **Home-screen widget** (Android): shows your next mission and, while you are being guided, the next turn over a picture of the map that follows you. Add it from the list's settings (**Add to home screen**) or from the launcher's widgets; a tap opens Missions.
 - **Rewards**: every type is worth points, which the list can change. Completing a mission credits whoever it was assigned to (or whoever completed it), and a scoreboard ranks the members.
 - **Lists**: missions live in lists. A list stays on your device until you share it.
 

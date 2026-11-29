@@ -8,4 +8,8 @@
     <string name="notify_me">Вы</string>
     <string name="notify_answer">Ответить</string>
     <string name="notify_decline">Отклонить</string>
+    <string name="service_guiding">Ведём вас к миссии</string>
+    <string name="widget_name">Миссии</string>
+    <string name="widget_description">Ваша следующая миссия, а в пути — карта и следующий поворот</string>
+    <string name="widget_open">Открыть «Миссии»</string>
 </resources>
