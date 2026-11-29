@@ -5,6 +5,7 @@
 
 import { MongoClient } from 'mongodb';
 import { setup } from './lobby.js';
+import { setupMissions } from './missions.js';
 import { setupStats } from './stats.js';
 
 let ready = null;
@@ -19,6 +20,7 @@ export function database() {
     const db = client.db(process.env.MONGODB_DB || 'pasalo');
     await setup(db);
     await setupStats(db);
+    await setupMissions(db);
     return db;
   })().catch((err) => {
     ready = null;

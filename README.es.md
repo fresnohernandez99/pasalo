@@ -17,6 +17,7 @@
 - **Lo mismo con alguien en otra red**, en otra casa u otro país: os conectáis una vez y listo. Los archivos van directos de un equipo al otro, sin pasar por ninguna nube.
 - **Llamar por voz o por vídeo** aunque solo tengas una rayita de cobertura.
 - **Chatear** con fotos, notas de voz, fotos de «ver una vez» y chats privados que se borran al desconectaros.
+- **Organizar mandados entre varios**: misiones en un mapa con fecha, lista de cosas por hacer e indicaciones giro a giro, para ti o en una lista compartida con la gente con la que chateas.
 
 Funciona en **Android, Mac, Windows y Linux**, y en el **iPhone** desde el navegador.
 
@@ -57,7 +58,8 @@ Las llamadas de Pasalo están hechas para redes malas: datos móviles con poca c
 - **Sin cuentas**: tu equipo tiene su propia clave, que es su identidad; los chats y las llamadas van autenticados con ella.
 - **Cifrado de un equipo a otro**: el chat, las llamadas y todo lo que va entre redes. (Los archivos que pasas dentro de tu propia red local van sin cifrar.)
 - **El server solo os presenta** (para encontraros entre redes); por él no pasan archivos, mensajes ni llamadas.
-- **Nada sale de tu red hasta que pulsas Descubrir.**
+- **Nada sale de tu red hasta que pulsas Descubrir**, o hasta que abres Misiones: su mapa, la búsqueda de lugares y las rutas vienen de servicios públicos de OpenStreetMap.
+- **Las listas de misiones compartidas se cifran en vuestros equipos**: el server guarda sus misiones abiertas sin poder leerlas, y olvida cada una cuando se completa y todos la tienen.
 - **Fotos de «ver una vez»**: se borran al verlas y, en Android, Mac y Windows, no se pueden capturar mientras se ven.
 - **Chats privados**: con el candado del chat, el historial se borra en los dos equipos al desconectaros.
 

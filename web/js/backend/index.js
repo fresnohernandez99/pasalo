@@ -471,6 +471,9 @@ const commands = {
   open_release: ({ url }) => {
     window.open(url, '_blank', 'noopener');
   },
+  open_photo_page: ({ url }) => {
+    if (String(url).startsWith('https://commons.wikimedia.org/')) window.open(url, '_blank', 'noopener');
+  },
 
   pick_files: async () => {
     const files = await pick();

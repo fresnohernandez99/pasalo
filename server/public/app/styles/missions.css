@@ -1,0 +1,211 @@
+/* Missions (js/features/missions/).
+ *   Phone: header / map / panel, stacked.
+ *   Wide:  panel beside the map.
+ *   During guidance the header and the panel hide and the map fills the screen.
+ */
+
+.missions { --ms-gold: #a16207; }
+[data-theme="dark"] .missions { --ms-gold: #facc15; }
+
+.ms-head { background: var(--bg); }
+.ms-board { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 4px 10px; border-radius: var(--radius-sm); text-align: left; }
+.ms-board:hover { background: var(--surface-2); }
+.ms-board strong, .ms-board .sub { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-board strong { font-size: 17px; }
+.ms-board .sub { font-size: 13px; }
+.ms-points-btn { color: var(--ms-gold); font-variant-numeric: tabular-nums; }
+.ms-points-btn .i { width: 16px; height: 16px; }
+
+.ms-body { flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; }
+.ms-map-area { position: relative; flex: 1; min-height: 34%; overflow: hidden; }
+/* By id: MapLibre's own stylesheet, loaded later, makes its container `position: relative`. */
+#ms-map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--surface-2); }
+.ms-panel {
+  flex: none;
+  max-height: 58%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px calc(14px + var(--nav));
+  background: var(--surface);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -4px 18px rgb(16 24 40 / .12);
+  z-index: 1;
+}
+.ms-panel h2 { font-size: 17px; }
+.ms-panel h3 { font-size: 14px; }
+.ms-panel p, .ms-panel ul, .ms-panel ol, .ms-panel dl, .ms-panel dd, .ms-panel figure { margin: 0; padding: 0; }
+.ms-panel ul, .ms-panel ol { list-style: none; }
+.ms-panel .field + .field { margin-top: 0; }
+.ms-panel .field input, .ms-panel .field select, .ms-panel .field textarea { width: 100%; }
+.ms-panel textarea { resize: vertical; }
+
+@media (min-width: 860px) {
+  .ms-body { flex-direction: row; }
+  .ms-panel { width: 380px; max-height: none; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
+}
+
+.missions.navigating .ms-head,
+.missions.navigating .ms-panel,
+.missions.navigating .ms-places { display: none; }
+
+/* ---------- panel pieces ---------- */
+
+.ms-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ms-panel-head .i { width: 18px; height: 18px; }
+.ms-empty { padding: 12px 4px; }
+.ms-group { margin-bottom: 4px; color: var(--muted); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.ms-list { display: flex; flex-direction: column; }
+.ms-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: var(--radius-sm); text-align: left; }
+.ms-row:hover, .ms-row[aria-current="true"] { background: var(--surface-2); }
+.ms-row--done { opacity: .6; }
+.ms-row--done .ms-row-title { text-decoration: line-through; }
+.ms-row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ms-row-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ms-row-title { font-weight: 600; }
+.ms-row .sub { font-size: 13px; }
+.ms-avatar { width: 28px; height: 28px; font-size: 12px; }
+
+.ms-badge { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; color: #0b1220; }
+.ms-badge svg { width: 18px; height: 18px; }
+.ms-tag { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 12px; font-weight: 700; }
+.ms-points { flex: none; color: var(--ms-gold); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ms-points.large { margin-left: auto; font-size: 16px; }
+
+.ms-title { display: flex; align-items: center; gap: 10px; }
+.ms-title h2 { min-width: 0; overflow-wrap: anywhere; }
+.ms-facts { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 14px; }
+.ms-facts dt { color: var(--muted); }
+.ms-facts dd { min-width: 0; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.ms-note { white-space: pre-wrap; }
+/* Each button as wide as its text needs: in some languages they take two rows. */
+.ms-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ms-actions > button { flex: 1 1 auto; padding: 0 14px; }
+.ms-start { width: 100%; min-height: 50px; font-size: 16px; }
+.ms-callout { padding: 12px; border: 1px dashed var(--accent); border-radius: var(--radius-sm); color: var(--accent); font-weight: 600; text-align: center; }
+.ms-location { color: var(--accent); font-size: 14px; }
+.ms-form { display: flex; flex-direction: column; gap: 12px; }
+.ms-field-row { display: flex; gap: 10px; }
+.ms-field-row .field { flex: 1; min-width: 0; }
+.ms-inline-form { display: flex; gap: 8px; align-items: center; }
+.ms-inline-form input { flex: 1; min-width: 0; }
+.ms-error { color: var(--err); }
+
+/* The checklist of a mission. */
+.ms-checks { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.ms-checks h3 { display: flex; align-items: baseline; gap: 8px; }
+.ms-checks li { display: flex; align-items: center; gap: 4px; }
+.ms-checks label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 36px; cursor: pointer; }
+.ms-checks label span { min-width: 0; overflow-wrap: anywhere; }
+.ms-checks input[type="checkbox"] { flex: none; width: 20px; height: 20px; padding: 0; accent-color: var(--accent); }
+.ms-check-done span { color: var(--muted); text-decoration: line-through; }
+.ms-check-add { display: flex; gap: 8px; align-items: center; }
+.ms-check-add input { flex: 1; min-width: 0; background: var(--surface); }
+.ms-check-add .i { width: 18px; height: 18px; }
+
+.ms-segmented { display: flex; padding: 3px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.ms-segmented button { flex: 1; min-height: 36px; padding: 0 4px; border-radius: 8px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.ms-segmented button[aria-checked="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-1); }
+.ms-dev { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+
+.ms-type-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+.ms-type { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; font-weight: 600; text-align: center; }
+.ms-type:hover, .ms-type[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+
+.ms-when { display: flex; flex-direction: column; gap: 6px; }
+.ms-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.ms-chips::-webkit-scrollbar { display: none; }
+.ms-chip, .ms-panel .field input.ms-chip { flex: none; width: auto; min-height: 34px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 600; white-space: nowrap; }
+.ms-chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+
+.ms-results { border: 1px solid var(--border); border-radius: var(--radius-sm); overflow: hidden; }
+.ms-results button { width: 100%; padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+.ms-results li:last-child button { border-bottom: 0; }
+.ms-results button:hover { background: var(--surface-2); }
+
+.ms-photos { display: flex; flex-direction: column; gap: 4px; }
+.ms-photos-strip { display: flex; gap: 6px; overflow-x: auto; border-radius: var(--radius-sm); scroll-snap-type: x proximity; }
+.ms-photos-strip button { flex: none; scroll-snap-align: start; border-radius: var(--radius-sm); }
+.ms-photos-strip img { display: block; width: 150px; height: 104px; border-radius: var(--radius-sm); background: var(--surface-2); object-fit: cover; }
+.ms-photos figcaption { font-size: 12px; }
+
+.ms-scoreboard, .ms-reward-list, .ms-members { display: flex; flex-direction: column; gap: 8px; }
+.ms-scoreboard li, .ms-reward-list li, .ms-members li { display: flex; align-items: center; gap: 10px; }
+.ms-reward-list input { width: 84px; text-align: right; }
+.ms-board-icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.ms-board-icon .i { width: 18px; height: 18px; }
+
+/* Sharing dialog: the lists, or the people. */
+.ms-share-list { display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; margin-bottom: 12px; }
+.ms-share-list:empty { display: none; }
+.ms-share-row { display: flex; align-items: center; gap: 12px; padding: 10px; border-radius: var(--radius-sm); background: var(--surface-2); text-align: left; }
+.ms-share-row strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- on the map ---------- */
+/* MapLibre positions markers with `transform`, so these never set it themselves. */
+
+.ms-pin { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--pin-color); color: #0b1220; box-shadow: 0 2px 8px rgb(0 0 0 / .5); cursor: pointer; }
+.ms-pin svg { width: 18px; height: 18px; }
+.ms-pin--selected { width: 46px; height: 46px; z-index: 1; box-shadow: 0 0 0 5px rgb(255 255 255 / .55), 0 2px 8px rgb(0 0 0 / .5); }
+.ms-pin--active { animation: ms-pulse 1.4s ease-out infinite; }
+.ms-pin--done { opacity: .5; }
+@keyframes ms-pulse {
+  from { box-shadow: 0 0 0 0 rgb(47 107 255 / .7); }
+  to { box-shadow: 0 0 0 16px rgb(47 107 255 / 0); }
+}
+.ms-draft-pin { width: 22px; height: 22px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 6px rgb(47 107 255 / .35); }
+.ms-traveller { width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: var(--accent); box-shadow: 0 2px 8px rgb(0 0 0 / .5); }
+/* Arrowhead pointing in the direction of travel. */
+.ms-traveller::after { content: ''; position: absolute; left: 50%; bottom: calc(100% + 2px); margin-left: -7px; border: 7px solid transparent; border-bottom: 11px solid var(--accent); filter: drop-shadow(0 0 1px #fff); }
+
+.ms-notice { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 100px); margin: 0; padding: 7px 14px; border-radius: 999px; background: var(--surface); border: 1px solid var(--err); font-size: 13px; text-align: center; box-shadow: var(--shadow-1); }
+
+/* Places of interest: the button under the map's own locate button, and its switches. */
+.ms-places { position: absolute; top: 49px; right: 10px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.ms-places-btn { display: grid; place-items: center; width: 29px; height: 29px; border-radius: 4px; background: #fff; color: #333; box-shadow: 0 0 0 2px rgb(0 0 0 / .1); }
+.ms-places-btn[aria-expanded="true"] { color: #2563eb; }
+.ms-places-btn svg { width: 18px; height: 18px; }
+.ms-places-menu { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-radius: var(--radius-sm); background: var(--surface); box-shadow: var(--shadow-2); }
+.ms-places-row { display: flex; align-items: center; gap: 8px; padding: 6px; border-radius: 8px; cursor: pointer; white-space: nowrap; font-size: 14px; }
+.ms-places-row:hover { background: var(--surface-2); }
+.ms-places-row input { width: 18px; height: 18px; padding: 0; accent-color: var(--accent); }
+.ms-places-all { margin-bottom: 4px; padding-bottom: 8px; border-bottom: 1px solid var(--border); border-radius: 8px 8px 0 0; }
+.ms-places-swatch { width: 12px; height: 12px; border-radius: 4px; }
+
+/* ---------- guidance overlay ---------- */
+
+.ms-hud { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: max(12px, var(--safe-top)) 12px calc(12px + var(--nav)); pointer-events: none; }
+.ms-hud > * { pointer-events: auto; width: min(100%, 520px); margin: 0 auto; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-2); }
+.ms-hud p { margin: 0; }
+.ms-hud-banner { display: flex; align-items: center; gap: 14px; padding: 14px 16px; font-size: 16px; }
+.ms-hud-banner > div { min-width: 0; }
+.ms-hud-icon { display: block; flex: none; width: 44px; height: 44px; color: var(--accent); }
+.ms-hud-distance { font-size: 26px; font-weight: 700; line-height: 1.15; }
+.ms-hud-footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
+.ms-hud-footer .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.ms-hud-footer .icon-btn { color: var(--muted); }
+.ms-hud-footer .icon-btn[aria-pressed="true"] { color: var(--accent); }
+.ms-hud > .ms-hud-hint { align-self: center; width: auto; margin: 8px auto auto; padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent); font-size: 13px; pointer-events: none; }
+/* Keep the map's attribution visible above the guidance footer. */
+.missions.navigating .maplibregl-ctrl-bottom-right { bottom: calc(84px + var(--nav)); }
+.ms-spinner { flex: none; width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: ms-spin .8s linear infinite; }
+@keyframes ms-spin { to { transform: rotate(360deg); } }
+
+/* ---------- mission complete ---------- */
+
+.ms-complete { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: radial-gradient(circle, rgb(0 0 0 / .55), rgb(0 0 0 / .82)); animation: ms-complete-fade .25s ease-out; cursor: pointer; }
+.ms-complete p { margin: 0; }
+.ms-complete-banner { width: 100%; padding: 26px 16px; border-top: 2px solid #facc15; border-bottom: 2px solid #facc15; background: linear-gradient(90deg, transparent, rgb(15 20 27 / .92) 18%, rgb(15 20 27 / .92) 82%, transparent); color: #e8edf4; text-align: center; animation: ms-complete-sweep .45s cubic-bezier(.2, .9, .3, 1.2); }
+.ms-complete-heading { color: #facc15; font-size: clamp(30px, 8vw, 54px); font-weight: 900; letter-spacing: .14em; line-height: 1.1; text-transform: uppercase; text-shadow: 0 0 24px rgb(250 204 21 / .45); }
+.ms-complete-mission { margin-top: 6px; font-size: 18px; }
+.ms-complete-points { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; color: #facc15; font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ms-complete-points.bump { animation: ms-complete-bump .12s ease-out; }
+.ms-complete-coin { width: 34px; height: 34px; border: 3px solid #b45309; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fef08a, #facc15 55%, #d97706); box-shadow: inset 0 0 0 4px rgb(255 255 255 / .25); }
+.ms-complete-total { margin-top: 4px; color: #93a0b4; }
+@keyframes ms-complete-fade { from { opacity: 0; } }
+@keyframes ms-complete-sweep { from { opacity: 0; transform: scale(1.25, .2); } }
+@keyframes ms-complete-bump { from { transform: scale(1.18); } }
+@media (prefers-reduced-motion: reduce) {
+  .ms-complete, .ms-complete-banner, .ms-complete-points.bump, .ms-pin--active { animation: none; }
+}

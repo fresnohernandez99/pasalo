@@ -40,7 +40,10 @@ export function updateLayers(focus) {
   const game = !$('#game').hidden;
   const settings = !$('#settings').hidden || !$('#discover').hidden;
   const photo = !$('#photo-preview').hidden || !$('#once-viewer').hidden;
-  $('.app').inert = call || settings || photo || game;
+  const missions = !$('#missions').hidden;
+  $('.app').inert = call || settings || photo || game || missions;
+  // A call or a game goes on top of the missions too.
+  $('#missions').inert = call || game;
   $('#settings').inert = call || game;
   // La partida va encima de la llamada: mientras, solo se cuelga desde ella.
   $('#call').inert = game;
@@ -49,7 +52,7 @@ export function updateLayers(focus) {
 
 export function showTab(tab) {
   document.body.dataset.tab = tab;
-  for (const el of $$('.tab')) el.classList.toggle('on', el.dataset.tab === tab);
+  for (const el of $$('.tab[data-tab]')) el.classList.toggle('on', el.dataset.tab === tab);
   for (const page of $$('.tab-page')) page.hidden = page.dataset.page !== tab;
   if (tab === 'transfers') {
     unseen = 0;
@@ -71,7 +74,8 @@ export function setPaneOpen(open) {
 }
 
 $('.tabbar').addEventListener('click', (ev) => {
-  const tab = ev.target.closest('.tab');
+  // Only the tabs: the bar also holds the button that opens the missions.
+  const tab = ev.target.closest('.tab[data-tab]');
   if (tab) showTab(tab.dataset.tab);
 });
 

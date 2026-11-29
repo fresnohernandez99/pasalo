@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { database } from './db.js';
 import { HttpError, handle } from './lobby.js';
+import { syncMissions } from './missions.js';
 import { saveStats, statsSummary } from './stats.js';
 
 /** `version`: 0 para las rutas sin versión, 1 para /api/v1/… */
@@ -30,11 +31,14 @@ export function apiHandler(version) {
       }
       if (req.method === 'GET' && action === 'stats') return send(res, 200, await statsSummary(db));
       if (req.method !== 'POST') throw new HttpError(405, 'usa POST');
-      const limit = action === 'stats' ? 256 * 1024 : 16_384;
+      // Shared mission lists (v1): a board's changes can carry many missions.
+      const missions = version >= 1 && action === 'missions';
+      const limit = action === 'stats' ? 256 * 1024 : missions ? 2 * 1024 * 1024 : 16_384;
       const body = req.body && typeof req.body === 'object' ? req.body : await readJson(req, limit);
       if (action === 'stats') return send(res, 200, await saveStats(db, body));
       // La IP solo como hash, para el tope de entradas (nunca la que diga el cuerpo).
       body.ipHash = ipHash(req);
+      if (missions) return send(res, 200, await syncMissions(db, body));
       return send(res, 200, await handle(db, action, body, { version }));
     } catch (err) {
       if (!(err instanceof HttpError)) console.error(err);

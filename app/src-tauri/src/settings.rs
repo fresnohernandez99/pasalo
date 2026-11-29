@@ -260,6 +260,16 @@ fn is_our_asset(name: &str) -> bool {
     }
 }
 
+/// Opens in the browser the Wikimedia Commons page of a photo shown in the
+/// missions (only those pages): it credits the author and states the licence.
+#[tauri::command]
+pub fn open_photo_page(app: AppHandle, url: String) -> CmdResult<()> {
+    if !url.starts_with("https://commons.wikimedia.org/") {
+        return Err(CmdError::other("enlace no válido"));
+    }
+    app.opener().open_url(url, None::<&str>).map_err(CmdError::other)
+}
+
 /// Abre en el navegador una página o descarga de las releases (solo esas).
 #[tauri::command]
 pub fn open_release(app: AppHandle, url: String) -> CmdResult<()> {

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="styles/screens.css">
   <link rel="stylesheet" href="styles/call.css">
   <link rel="stylesheet" href="styles/viewer.css">
+  <link rel="stylesheet" href="styles/missions.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon-192.png">
@@ -120,6 +121,12 @@
           <span data-i18n="nav.transfers"></span>
           <span class="badge" id="transfers-badge" hidden></span>
         </button>
+        <!-- Not a tab: opens the missions screen (see missions/screen.js). -->
+        <button id="open-missions" class="tab" type="button">
+          <span data-icon="pin"></span>
+          <span data-i18n="missions.title"></span>
+          <span class="badge" id="missions-badge" hidden></span>
+        </button>
       </nav>
     </aside>
 
@@ -175,6 +182,7 @@
               <button type="button" data-attach="files"><span data-icon="file"></span><span data-i18n="chat.files"></span></button>
               <button type="button" data-attach="folder" class="desktop-only"><span data-icon="folder"></span><span data-i18n="chat.folder"></span></button>
               <button type="button" data-attach="game"><span data-icon="game"></span><span data-i18n="chat.game"></span></button>
+              <button type="button" data-attach="missions" id="attach-missions"><span data-icon="pin"></span><span data-i18n="missions.title"></span></button>
             </div>
           </div>
           <input type="file" id="chat-file" accept="image/*" multiple hidden>
@@ -299,6 +307,8 @@
         <label class="field"><span data-i18n="settings.server"></span><input id="set-server" placeholder="https://…vercel.app" autocomplete="off" spellcheck="false"></label>
         <p class="hint" data-i18n="settings.server_hint"></p>
         <label class="switch-row field-switch"><span><span data-i18n="settings.multi_chat"></span><small class="sub" data-i18n="settings.multi_chat_hint"></small></span><input type="checkbox" id="set-multi"></label>
+        <label class="switch-row field-switch"><span><span data-i18n="settings.lan"></span><small class="sub" data-i18n="settings.lan_hint"></small></span><input type="checkbox" id="set-lan"></label>
+        <label class="switch-row field-switch"><span><span data-i18n="settings.ps4_port"></span><small class="sub" data-i18n="settings.ps4_port_hint"></small></span><input type="checkbox" id="set-ps4-port"></label>
       </div>
 
       <h2 data-i18n="settings.about"></h2>
@@ -494,6 +504,67 @@
       <button id="game-done" class="primary" type="button" hidden></button>
     </div>
   </section>
+
+  <!-- Missions: errands on a map, alone or shared with the people of a chat
+       (see js/features/missions/). The map on one side and a panel on the
+       other; during guidance the map takes the whole screen. -->
+  <section id="missions" class="screen missions" hidden>
+    <header class="screen-head ms-head">
+      <button id="ms-close" class="icon-btn" type="button" data-i18n-title="btn.back"><span data-icon="back"></span></button>
+      <button id="ms-board" class="ms-board grow" type="button" data-i18n-title="missions.boards.title">
+        <strong id="ms-board-name"></strong>
+        <span id="ms-board-sub" class="sub"></span>
+      </button>
+      <button id="ms-points" class="ghost small ms-points-btn" type="button" data-i18n-title="missions.rewards.open"><span data-icon="star"></span><span id="ms-points-count">0</span></button>
+    </header>
+    <div class="ms-body">
+      <div id="ms-panel" class="ms-panel"></div>
+      <div class="ms-map-area">
+        <div id="ms-map" class="ms-map"></div>
+        <div class="ms-places">
+          <button id="ms-places-btn" class="ms-places-btn" type="button" aria-expanded="false" data-i18n-title="missions.places.title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
+          </button>
+          <div id="ms-places-menu" class="ms-places-menu" hidden></div>
+        </div>
+        <p id="ms-notice" class="ms-notice" hidden></p>
+        <div id="ms-hud" class="ms-hud" hidden></div>
+      </div>
+    </div>
+    <div id="ms-complete" class="ms-complete" role="status" hidden></div>
+  </section>
+
+  <dialog id="ms-confirm">
+    <p id="ms-confirm-text"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="ms-confirm-cancel" data-i18n="btn.cancel"></button>
+      <button type="button" class="danger" id="ms-confirm-ok"></button>
+    </div>
+  </dialog>
+
+  <!-- Sharing a list: which one (from a chat) or with whom (from the missions). -->
+  <dialog id="ms-share" class="ms-share">
+    <h3 id="ms-share-title"></h3>
+    <div id="ms-share-list" class="ms-share-list"></div>
+    <form id="ms-share-new" class="ms-inline-form">
+      <input id="ms-share-name" maxlength="60" autocomplete="off" data-i18n-title="missions.boards.new">
+      <button type="submit" class="primary small" data-i18n="missions.invite.create"></button>
+    </form>
+    <p id="ms-share-hint" class="hint"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="ms-share-cancel" data-i18n="btn.cancel"></button>
+    </div>
+  </dialog>
+
+  <dialog id="ms-invite">
+    <h3 data-i18n="missions.invite.title"></h3>
+    <p id="ms-invite-text"></p>
+    <p class="hint" data-i18n="missions.invite.hint"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="ms-invite-decline" data-i18n="missions.invite.decline"></button>
+      <button type="button" class="primary" id="ms-invite-accept" data-i18n="missions.invite.accept"></button>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden></div>
   <script type="module" src="js/main.js"></script>

@@ -87,6 +87,36 @@ Devices on your network running Pasalo, and the partner you connected with, show
 
 On Android, allow the microphone (and the camera for video). Desktop calls have only basic echo suppression: use headphones. 
 
+## Missions
+
+**Missions** (the button next to Devices and Transfers) are errands on a map: something to do, at a place, at a time.
+
+- **Two taps to add one**: pick a type (groceries, pharmacy, parcel, bank, fuel…) and tap the map or search for the place; or tap the map first and then pick the type. Title, time and reward get defaults; everything can be edited afterwards.
+- **A checklist in each mission**: what has to be done or bought there, ticked off as you go.
+- **An agenda** groups them by day: overdue, today, tomorrow and later.
+- **Guidance**: *Start mission* plans a route by car, on foot or by bike and guides you turn by turn, with a voice if you turn it on. Leaving the route plans a new one.
+- **Rewards**: every type is worth points, which the list can change. Completing a mission credits whoever it was assigned to (or whoever completed it), and a scoreboard ranks the members.
+- **Lists**: missions live in lists. A list stays on your device until you share it.
+
+### Sharing a list
+
+In a chat, **+ → Missions** invites the other person to one of your lists (or to a new one); they accept and from then on both see the same missions, add and complete them, and can invite others. The same can be done from the list itself (**Invite someone**), with anyone you have a chat with. A PlayStation cannot take part.
+
+How a shared list is kept in step:
+
+- The invitation carries the list's key and goes straight from one device to the other over the chat's connection, never through the server.
+- The server keeps the list's **open** missions, so every member gets them even when the others are offline. Everything it stores (missions, the list's name and rewards, the members' names) is encrypted on the devices with that key (AES-256-GCM); the server only sees ids, version numbers and whether a mission is open.
+- A **completed** mission is removed from the server as soon as every member has it (or after 30 days), and from then on lives on the devices only. The same goes for deleted ones. The scoreboard therefore adds up the completed missions each device holds.
+- Lists are checked while Missions is open, and once when the app starts if you have a shared one.
+
+### What it talks to
+
+Opening Missions contacts free public services built on OpenStreetMap data, with no keys and no account: [OpenFreeMap](https://openfreemap.org) for the map, a public [Valhalla](https://valhalla.github.io/valhalla/) server for routes, [Photon](https://photon.komoot.io) for place search and addresses, and [Wikimedia Commons](https://commons.wikimedia.org) for photos taken near a place. They see the area you look at, what you search for and the two ends of a route. Your position is only used on the device and sent as the start of a route.
+
+On Android and macOS, allow the location when asked. Without it the lists and the map still work; only the position dot and the guidance need it.
+
+To try guidance without moving, run `localStorage.setItem('missions.dev', '1')` in the web inspector and reload: each mission then offers a simulated trip that drives itself along the route (**Auto**) or jumps to wherever you tap on the map (**Manual**).
+
 ## Command line
 
 The `pasalo` CLI uses the same protocol as the app, so they can talk to each other.
@@ -125,6 +155,7 @@ pasalo call <target> --mode minimum --voice-in voice.raw   # test call with an a
 - Pasalo adds no encryption of its own. **File transfers on the local network are not encrypted**: anyone on the same network can see what you send. Whatever goes over iroh (chat, calls and everything with your partner) is encrypted because QUIC always does it.
 - **Nothing arrives without your consent.** Anyone on your network can ask to send you files, but they only arrive if you accept. Plain texts arrive without asking.
 - **The server sees your name and device type** while you are connected, and your iroh code is only given to whoever you accept. It has no accounts: each session is identified by a random token.
+- **Shared mission lists are stored encrypted.** The server holds the open missions of a shared list sealed with a key only its members have, and removes each one once it is completed and everyone has it (see [Missions](#missions)). A list you never share never leaves your device.
 - Your code lives in `remote_key` in the app's config folder. Whoever has that file can pretend to be your device.
 
 ## Building from source
@@ -170,7 +201,8 @@ crates/pasalo-cli    the pasalo command
 crates/pasalo-call   voice calls (codecs and packets)
 server               connection server for Vercel with MongoDB (see server/README.md)
 app/src-tauri        Tauri app (Rust) and the Android project in gen/android
-app/ui               interface (HTML, CSS and JS, no build step), translations in i18n.js
+app/ui               interface (HTML, CSS and JS, no build step), translations in i18n.js;
+                     the missions are in js/features/missions and the map library in vendor/maplibre
 web                  Pasalo web (iroh and voice in WASM, for the iPhone); published in server/public/app
 ```
 

@@ -17,6 +17,7 @@
 - **Do the same with someone on another network**, in another home or another country: connect once and you're set. Files go straight from one device to the other, never through a cloud.
 - **Make voice and video calls** even with a single bar of signal.
 - **Chat** with photos, voice notes, view-once photos and private chats that are deleted when you disconnect.
+- **Plan errands together**: missions on a map with a date, a checklist and turn-by-turn guidance, on your own or in a list shared with the people you chat with.
 
 Runs on **Android, Mac, Windows and Linux**, and on the **iPhone** in the browser.
 
@@ -57,7 +58,8 @@ Pasalo's calls are built for poor networks: mobile data with weak signal, crowde
 - **No accounts**: your device has its own key, which is its identity; chats and calls are authenticated with it.
 - **Encrypted from one device to the other**: chat, calls and everything that goes across networks. (Files you move within your own local network are not encrypted.)
 - **The server only introduces you** (to find each other across networks); no files, messages or calls go through it.
-- **Nothing leaves your network until you tap Discover.**
+- **Nothing leaves your network until you tap Discover**, or until you open Missions: its map, place search and routes come from public OpenStreetMap services.
+- **Shared mission lists are encrypted on your devices**: the server keeps their open missions without being able to read them, and forgets each one once it is completed and everyone has it.
 - **View-once photos**: deleted once seen, and on Android, Mac and Windows they can't be captured while open.
 - **Private chats**: with the chat's lock, the history is deleted on both devices when you disconnect.
 

@@ -36,9 +36,33 @@ Todo es `POST /api/v1/<acción>` con un JSON que lleva `id` (el identificador de
 | `answer` | Acepta (`accept: true`) o rechaza una solicitud recibida. Al aceptar devuelve la pareja con su código y saca a los dos del server: las demás solicitudes de los dos se cancelan y ya no aparecen para nadie. |
 | `leave` | Sale del server. |
 
-Gasto en el móvil: mientras se está conectado y sin hacer nada, una petición pequeña cada 20 s. Sin pulsar **Descubrir**, la app no habla con el server.
+Gasto en el móvil: mientras se está conectado y sin hacer nada, una petición pequeña cada 20 s. Sin pulsar **Descubrir**, la app no habla con el server (salvo por las listas de misiones compartidas, si las hay; ver abajo).
 
 Un equipo que deja de sincronizar desaparece de la lista a los 45 s. Las solicitudes sin contestar caducan a los 5 minutos.
+
+## Listas de misiones compartidas
+
+Las misiones (mandados en un mapa) se guardan en cada equipo. Cuando una lista se comparte con alguien, el server guarda sus misiones **abiertas** para que todos los miembros las reciban, y solo eso:
+
+- Todo llega cifrado desde los equipos con la clave de la lista (AES-256-GCM), que viaja de un equipo a otro por el chat y nunca pasa por aquí. El server solo ve identificadores, números de versión y si una misión está abierta, hecha o eliminada.
+- Una misión completada (o eliminada) se borra en cuanto todos los miembros confirman que la tienen, o a los 30 días. Desde entonces solo vive en los equipos.
+
+Es una sola acción, solo en v1: `POST /api/v1/missions` con
+
+| Campo | Qué es |
+|---|---|
+| `board` | Id de la lista (32 hex). La primera petición la crea. |
+| `auth` | Lo que el server comprueba (64 hex, derivado de la clave; no sirve para leer nada). Lo fija quien crea la lista. |
+| `member` | `{ id, blob }`: el miembro que llama y su nombre cifrado. |
+| `v` | Opcional. La versión de la lista que el equipo ya tiene: si sigue siendo la actual, la respuesta es solo `{ v }`. |
+| `changes` | Opcional. `[{ id, v, blob, state }]` con `state` `open`, `done` o `gone`. Se queda el cambio con el `v` más alto. |
+| `seen` | Opcional. Ids de misiones cerradas que este equipo ya tiene. |
+| `meta` | Opcional. `{ v, blob }`: nombre y recompensas de la lista, cifrados. |
+| `leave` | Opcional. El miembro sale; cuando sale el último, la lista se borra. |
+
+Contesta `{ v, meta, members, missions }`. Límites: 20 miembros y 300 misiones abiertas por lista, 60 cambios por petición y 10 listas nuevas por IP y minuto. Una lista que nadie sincroniza en 180 días se borra sola.
+
+Colecciones: `mission_boards` y `mission_items` (ver `lib/missions.js`).
 
 ## Probar en local
 

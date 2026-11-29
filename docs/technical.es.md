@@ -87,6 +87,36 @@ Los equipos de tu red con Pasalo y la pareja con la que te conectaste muestran u
 
 En Android, permite el micrófono (y la cámara para el vídeo). En escritorio las llamadas solo tienen una supresión de eco básica: usa auriculares. 
 
+## Misiones
+
+Las **Misiones** (el botón junto a Equipos y Transferencias) son mandados en un mapa: algo que hacer, en un lugar, a una hora.
+
+- **Dos toques para añadir una**: elige un tipo (compras, farmacia, envío, banco, combustible…) y toca el mapa o busca el lugar; o toca primero el mapa y elige después el tipo. El título, la hora y la recompensa salen por defecto; todo se puede editar después.
+- **Una lista en cada misión**: lo que hay que hacer o comprar allí, para ir marcándolo.
+- **Una agenda** las agrupa por día: atrasadas, hoy, mañana y más adelante.
+- **Indicaciones**: *Empezar misión* calcula una ruta en coche, a pie o en bici y te guía giro a giro, con voz si la activas. Si te sales de la ruta, calcula otra.
+- **Recompensas**: cada tipo vale unos puntos, que la lista puede cambiar. Completar una misión da los puntos a quien la tenía asignada (o a quien la completó), y un marcador ordena a los miembros.
+- **Listas**: las misiones van en listas. Una lista se queda en tu equipo hasta que la compartes.
+
+### Compartir una lista
+
+En un chat, **+ → Misiones** invita a la otra persona a una de tus listas (o a una nueva); acepta y desde entonces los dos veis las mismas misiones, las añadís y las completáis, y podéis invitar a otros. También se puede desde la propia lista (**Invitar a alguien**), con cualquiera con quien tengas un chat. Una PlayStation no puede participar.
+
+Cómo se mantiene al día una lista compartida:
+
+- La invitación lleva la clave de la lista y va directa de un equipo al otro por la conexión del chat, nunca por el server.
+- El server guarda las misiones **abiertas** de la lista, para que cada miembro las reciba aunque los demás estén desconectados. Todo lo que guarda (las misiones, el nombre y las recompensas de la lista, los nombres de los miembros) va cifrado en los equipos con esa clave (AES-256-GCM); el server solo ve identificadores, números de versión y si una misión está abierta.
+- Una misión **completada** se borra del server en cuanto todos los miembros la tienen (o a los 30 días), y desde entonces vive solo en los equipos. Lo mismo las eliminadas. Por eso el marcador suma las misiones completadas que guarda cada equipo.
+- Las listas se consultan mientras Misiones está abierto, y una vez al arrancar la app si tienes alguna compartida.
+
+### Con qué habla
+
+Abrir Misiones contacta con servicios públicos y gratuitos hechos con datos de OpenStreetMap, sin claves ni cuenta: [OpenFreeMap](https://openfreemap.org) para el mapa, un server público de [Valhalla](https://valhalla.github.io/valhalla/) para las rutas, [Photon](https://photon.komoot.io) para buscar lugares y direcciones, y [Wikimedia Commons](https://commons.wikimedia.org) para fotos tomadas cerca de un lugar. Ven la zona que miras, lo que buscas y los dos extremos de una ruta. Tu posición solo se usa en el equipo y se envía como inicio de una ruta.
+
+En Android y macOS, permite la ubicación cuando se pida. Sin ella las listas y el mapa funcionan igual; solo la necesitan el punto de tu posición y las indicaciones.
+
+Para probar las indicaciones sin moverte, ejecuta `localStorage.setItem('missions.dev', '1')` en el inspector web y recarga: cada misión ofrece entonces un viaje simulado que avanza solo por la ruta (**Auto**) o que salta a donde toques en el mapa (**Manual**).
+
 ## Línea de comandos
 
 El CLI `pasalo` usa el mismo protocolo que la app, así que se entienden entre sí.
@@ -125,6 +155,7 @@ pasalo call <destino> --mode minimum --voice-in voz.raw    # llamada de prueba c
 - Pasalo no añade cifrado propio. **Los archivos enviados por la red local van sin cifrar**: cualquiera en la misma red puede ver lo que envías. Lo que va por iroh (chat, llamadas y todo lo de la pareja) va cifrado porque QUIC lo hace siempre.
 - **Nada se recibe sin aceptarlo.** Cualquiera de tu red puede pedirte enviar archivos, pero solo llegan si aceptas. Los textos sueltos llegan sin preguntar.
 - **El server ve tu nombre y tu tipo de equipo** mientras estás conectado, y tu código de iroh solo se le da a quien aceptas. No tiene cuentas: identifica cada sesión con un token aleatorio.
+- **Las listas de misiones compartidas se guardan cifradas.** El server tiene las misiones abiertas de una lista compartida selladas con una clave que solo tienen sus miembros, y borra cada una cuando se completa y todos la tienen (ver [Misiones](#misiones)). Una lista que no compartes nunca sale de tu equipo.
 - Tu código vive en el archivo `remote_key`, en la carpeta de configuración de la app. Quien tenga ese archivo puede hacerse pasar por tu equipo.
 
 ## Compilar desde el código
@@ -170,7 +201,8 @@ crates/pasalo-cli    el comando pasalo
 crates/pasalo-call   llamadas de voz (códecs y paquetes)
 server               server de conexión para Vercel con MongoDB (ver server/README.md)
 app/src-tauri        app de Tauri (Rust) y el proyecto de Android en gen/android
-app/ui               interfaz (HTML, CSS y JS, sin paso de compilación), traducciones en i18n.js
+app/ui               interfaz (HTML, CSS y JS, sin paso de compilación), traducciones en i18n.js;
+                     las misiones están en js/features/missions y el mapa en vendor/maplibre
 web                  Pasalo web (iroh y la voz en WASM, para el iPhone); se publica en server/public/app
 ```
 

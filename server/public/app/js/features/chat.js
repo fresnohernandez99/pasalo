@@ -13,6 +13,7 @@ import { isMobile } from '../state.js';
 import { onBack, setPaneOpen } from './nav.js';
 import { clearNotification, notifyMessage, onNotification } from './notify.js';
 import { pickGame } from './game.js';
+import { inviteFromChat, openBoardFromChat } from './missions/invite.js';
 import { avatar, ensureRemotePeer, findPeerByCode, peerCode } from './peers.js';
 import { act, items, liveWith, sendPaths } from './transfers.js';
 import { openViewer } from './viewer.js';
@@ -237,6 +238,9 @@ function logParts(m) {
   if (l.type === 'game') {
     return { icon: 'game', title: t(`game.${l.game}`), sub: t(`game.log_${l.result}`, { name: chat.peer?.name || '' }) };
   }
+  if (l.type === 'missions') {
+    return { icon: 'pin', title: l.name || t('missions.title'), sub: t(`missions.log.${l.event}`, { name: chat.peer?.name || '' }) };
+  }
   if (l.type === 'files') {
     const names = Array.isArray(l.names) ? l.names : [];
     const count = Number(l.files) || names.length;
@@ -253,11 +257,13 @@ function logParts(m) {
 function logBubble(m) {
   const p = logParts(m);
   const open = !m.outgoing && m.log.type === 'files' && m.log.saved?.length;
-  const tag = open ? `button type="button" data-log="${esc(m.id)}"` : 'div';
+  // A shared mission list opens when tapped.
+  const board = m.log.type === 'missions' && typeof m.log.board === 'string' ? m.log.board : null;
+  const tag = open ? `button type="button" data-log="${esc(m.id)}"` : board ? `button type="button" data-board="${esc(board)}"` : 'div';
   return `<div class="bubble"><${tag} class="call-log">
     <span class="call-icon">${icon(p.icon)}</span>
     <span class="call-body"><span class="call-title">${esc(p.title)}</span><span class="call-sub">${esc(p.sub)}</span></span>
-    <span class="meta">${clock(m.ts)}</span></${open ? 'button' : 'div'}></div>`;
+    <span class="meta">${clock(m.ts)}</span></${open || board ? 'button' : 'div'}></div>`;
 }
 
 /** Deja `record` en el chat con `code` (ver `log_event` en talk.rs) y lo enseña. */
@@ -408,6 +414,11 @@ $('#chat-list').addEventListener('click', (ev) => {
   const once = ev.target.closest('[data-once]');
   if (once && chat.peer) {
     openOnce(chat.peer.code, once.dataset.once);
+    return;
+  }
+  const board = ev.target.closest('[data-board]');
+  if (board) {
+    openBoardFromChat(board.dataset.board);
     return;
   }
   const log = ev.target.closest('[data-log]');
@@ -606,6 +617,8 @@ $('#attach-menu').addEventListener('click', async (ev) => {
     if (folder) sendPaths(peer, [folder]);
   } else if (what === 'game') {
     pickGame({ code: peer.code, name: peer.name });
+  } else if (what === 'missions') {
+    inviteFromChat({ code: peer.code, name: peer.name });
   }
 });
 
