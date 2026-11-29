@@ -93,6 +93,7 @@ Las **Misiones** (el botón junto a Equipos y Transferencias) son mandados en un
 
 - **Dos toques para añadir una**: elige un tipo (compras, farmacia, envío, banco, combustible…) y toca el mapa o busca el lugar; o toca primero el mapa y elige después el tipo. El título, la hora y la recompensa salen por defecto; todo se puede editar después.
 - **Una lista en cada misión**: lo que hay que hacer o comprar allí, para ir marcándolo.
+- **Misiones que vuelven**: ponle a una misión un número de días (7 para la compra de la semana, por ejemplo) y, al completarla, la siguiente queda en la agenda esos días después con la lista sin marcar. Sin editar ni crear nada otra vez.
 - **Una agenda** las agrupa por día: atrasadas, hoy, mañana y más adelante.
 - **Indicaciones**: *Empezar misión* calcula una ruta en coche, a pie o en bici y te guía giro a giro, con voz si la activas. Si te sales de la ruta, calcula otra.
 - **Recompensas**: cada tipo vale unos puntos, que la lista puede cambiar. Completar una misión da los puntos a quien la tenía asignada (o a quien la completó), y un marcador ordena a los miembros.

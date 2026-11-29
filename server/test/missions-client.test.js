@@ -203,6 +203,41 @@ test('the newer change of the other member replaces the local one', async () => 
   assert.equal(store.findMission(board, mission.id).v, 5);
 });
 
+test('a mission that repeats comes back by itself, with its list cleared', async () => {
+  await beto();
+  const mission = store.createMission(board, { ...groceries, repeatDays: 7 });
+  store.addCheck(board, mission.id, 'Milk');
+  store.toggleCheck(board, mission.id, mission.checks[0].id);
+  store.updateMission(board, mission.id, { status: 'done' });
+
+  const next = store.followingOf(board, mission);
+  assert.equal(next.status, 'pending');
+  assert.equal(next.repeatDays, 7);
+  assert.equal(next.title, 'Groceries');
+  assert.deepEqual(next.checks.map((check) => [check.text, check.done]), [['Milk', false]]);
+  assert.equal(next.awardedPoints, null);
+  // Seven days after it was completed, at its usual time of day.
+  const due = new Date(next.dueAt);
+  const done = new Date(mission.completedAt);
+  const usual = new Date(mission.dueAt);
+  assert.equal(Math.round((new Date(due).setHours(0, 0, 0, 0) - new Date(done).setHours(0, 0, 0, 0)) / 86_400_000), 7);
+  assert.deepEqual([due.getHours(), due.getMinutes()], [usual.getHours(), usual.getMinutes()]);
+  // The completed one keeps what was ticked and its points.
+  assert.equal(mission.checks[0].done, true);
+  assert.equal(mission.awardedPoints, 20);
+
+  // The other member gets the next one; completing it again gives the one after.
+  await settle();
+  assert.deepEqual((await beto()).missions.filter((item) => item.state === 'open').map((item) => item.id), [next.id]);
+  store.updateMission(board, next.id, { status: 'done' });
+  const third = store.followingOf(board, next);
+  assert.ok(third && third.id !== next.id && third.id !== mission.id);
+  // Completing the same one twice (reopened, or by two members) adds no duplicate.
+  store.updateMission(board, next.id, { status: 'pending' });
+  store.updateMission(board, next.id, { status: 'done' });
+  assert.equal(board.missions.filter((m) => m.status !== 'done').length, 1);
+});
+
 test('a server that lost the list gets the open missions again', async () => {
   const mission = store.createMission(board, groceries);
   await settle();

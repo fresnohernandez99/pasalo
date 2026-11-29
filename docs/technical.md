@@ -93,6 +93,7 @@ On Android, allow the microphone (and the camera for video). Desktop calls have 
 
 - **Two taps to add one**: pick a type (groceries, pharmacy, parcel, bank, fuel…) and tap the map or search for the place; or tap the map first and then pick the type. Title, time and reward get defaults; everything can be edited afterwards.
 - **A checklist in each mission**: what has to be done or bought there, ticked off as you go.
+- **Missions that come back**: give a mission a number of days (say 7 for the weekly shop) and, when it is completed, the next one is put on the calendar that many days later with its checklist cleared. Nothing to edit or create again.
 - **An agenda** groups them by day: overdue, today, tomorrow and later.
 - **Guidance**: *Start mission* plans a route by car, on foot or by bike and guides you turn by turn, with a voice if you turn it on. Leaving the route plans a new one.
 - **Rewards**: every type is worth points, which the list can change. Completing a mission credits whoever it was assigned to (or whoever completed it), and a scoreboard ranks the members.

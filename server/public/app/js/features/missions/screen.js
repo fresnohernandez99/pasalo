@@ -32,6 +32,7 @@ import { createMissionMap } from './map.js';
 import {
   MAX_CHECK_TEXT,
   MAX_NOTE,
+  MAX_REPEAT_DAYS,
   MAX_REWARD,
   MAX_TITLE,
   MISSION_TYPE_IDS,
@@ -55,6 +56,7 @@ import {
   dueCount,
   findBoard,
   findMission,
+  followingOf,
   memberHue,
   memberOf,
   myId,
@@ -221,6 +223,8 @@ function editMission(mission) {
     // Text of the reward box; empty means "automatic".
     reward: mission.reward == null ? '' : String(mission.reward),
     note: mission.note,
+    // Text of the repeat box; empty means it is done once.
+    repeat: mission.repeatDays == null ? '' : String(mission.repeatDays),
     place: { lat: mission.lat, lng: mission.lng, label: mission.address },
   };
   render();
@@ -291,6 +295,8 @@ function completeMission(mission) {
   if (!done) return;
   celebrate(owner, done);
   playMissionComplete(done.awardedPoints ?? 0);
+  const following = followingOf(owner, done);
+  if (following) toast(t('missions.repeat.next', { day: formatDay(following.dueAt) }));
 }
 
 // ---------- guidance ----------
@@ -526,6 +532,9 @@ const memberAvatar = (member) =>
 
 const rewardOf = (mission, owner) => mission.awardedPoints ?? effectiveReward(mission, owner.typeRewards);
 
+/** "Every day" or "Every 7 days". */
+const repeatText = (days) => (days === 1 ? t('missions.repeat.daily') : t('missions.repeat.every', { n: days }));
+
 const typeName = (type) => (MISSION_TYPE_IDS.includes(type) ? t(`missions.type.${type}`) : t('missions.type.other'));
 
 /**
@@ -564,7 +573,8 @@ function agendaHtml(owner) {
       .map((mission) => {
         const assignee = mission.assigneeId ? memberOf(owner, mission.assigneeId) : null;
         const checks = checkProgress(mission);
-        const details = [formatTime(mission.dueAt), checks.total ? `${checks.done}/${checks.total}` : '', mission.address].filter(Boolean).join(' · ');
+        const repeats = mission.repeatDays && mission.status !== 'done' ? `↻ ${repeatText(mission.repeatDays)}` : '';
+        const details = [formatTime(mission.dueAt), repeats, checks.total ? `${checks.done}/${checks.total}` : '', mission.address].filter(Boolean).join(' · ');
         return `
           <li><button type="button" class="ms-row ms-row--${mission.status}" data-act="open" data-id="${esc(mission.id)}">
             ${typeBadge(mission.type)}
@@ -667,6 +677,7 @@ function detailHtml(owner, mission) {
     <div id="ms-photos">${photosHtml()}</div>
     <dl class="ms-facts">
       <dt>${esc(t('missions.form.when'))}</dt><dd>${esc(formatDay(mission.dueAt))}, ${esc(formatTime(mission.dueAt))}</dd>
+      ${mission.repeatDays ? `<dt>${esc(t('missions.repeat.label'))}</dt><dd>${esc(repeatText(mission.repeatDays))}</dd>` : ''}
       ${mission.address ? `<dt>${esc(t('missions.form.where'))}</dt><dd>${esc(mission.address)}</dd>` : ''}
       <dt>${esc(t('missions.form.assignee'))}</dt><dd>${esc((mission.assigneeId && name(mission.assigneeId)) || t('missions.anyone'))}</dd>
       ${isDone ? `<dt>${esc(t('missions.earned_by'))}</dt><dd>${esc((mission.completedBy && name(mission.completedBy)) || '—')}</dd>` : ''}
@@ -750,6 +761,10 @@ function formHtml(owner) {
           <input data-keep="reward" data-field="reward" type="number" inputmode="numeric" min="0" max="${MAX_REWARD}" step="1" value="${esc(form.reward)}"
             placeholder="${esc(t('missions.form.reward_auto', { points: owner.typeRewards[form.type] ?? 0 }))}"></label>
       </div>
+      <label class="field"><span>${esc(t('missions.form.repeat'))}</span>
+        <input data-keep="repeat" data-field="repeat" type="number" inputmode="numeric" min="1" max="${MAX_REPEAT_DAYS}" step="1" value="${esc(form.repeat)}"
+          placeholder="${esc(t('missions.form.repeat_never'))}">
+        <small class="sub">${esc(t('missions.form.repeat_hint'))}</small></label>
       <label class="field"><span>${esc(t('missions.form.note'))}</span>
         <textarea data-keep="note" data-field="note" maxlength="${MAX_NOTE}" rows="2">${esc(form.note)}</textarea></label>
       <div class="ms-actions">
@@ -1079,6 +1094,7 @@ panelEl.addEventListener('submit', (ev) => {
     const mission = panelMission();
     if (!mission || !form) return;
     const reward = form.reward === '' ? null : Number(form.reward);
+    const repeat = form.repeat === '' ? null : Number(form.repeat);
     const saved = updateMission(owner, mission.id, {
       title: form.title.trim() || mission.title,
       type: form.type,
@@ -1086,6 +1102,7 @@ panelEl.addEventListener('submit', (ev) => {
       assigneeId: form.assigneeId || null,
       reward: Number.isInteger(reward) && reward >= 0 && reward <= MAX_REWARD ? reward : null,
       note: form.note,
+      repeatDays: Number.isInteger(repeat) && repeat >= 1 && repeat <= MAX_REPEAT_DAYS ? repeat : null,
       lat: form.place.lat,
       lng: form.place.lng,
       // The place was not moved: keep its address, which may have been looked up since the form opened.

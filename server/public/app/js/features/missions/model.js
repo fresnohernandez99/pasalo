@@ -10,6 +10,8 @@
 // - `awardedPoints` and `completedBy`: what was granted and to whom; null
 //   while not done.
 // - `checks`: the mission's checklist, `[{ id, text, done }]`.
+// - `repeatDays`: for a mission that comes back, how many days after it is
+//   completed the next one is due; null for one that is done once.
 // Dates are ISO 8601 UTC timestamps.
 
 /**
@@ -40,6 +42,7 @@ export const MAX_TITLE = 120;
 export const MAX_NOTE = 1000;
 export const MAX_CHECKS = 50;
 export const MAX_CHECK_TEXT = 120;
+export const MAX_REPEAT_DAYS = 365;
 
 /** The points a mission is worth right now: its own reward, or its type's. */
 export function effectiveReward(mission, typeRewards) {

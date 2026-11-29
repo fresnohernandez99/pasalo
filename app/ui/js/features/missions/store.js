@@ -30,6 +30,7 @@ import {
   MAX_CHECKS,
   MAX_CHECK_TEXT,
   MAX_NOTE,
+  MAX_REPEAT_DAYS,
   MAX_REWARD,
   MAX_TITLE,
   MISSION_TYPE_IDS,
@@ -207,6 +208,7 @@ export function cleanMission(raw) {
     createdAt: date(raw.createdAt) ?? new Date().toISOString(),
     updatedAt: date(raw.updatedAt) ?? new Date().toISOString(),
     completedAt: status === 'done' ? (date(raw.completedAt) ?? new Date().toISOString()) : null,
+    repeatDays: Number.isInteger(raw.repeatDays) && raw.repeatDays >= 1 && raw.repeatDays <= MAX_REPEAT_DAYS ? raw.repeatDays : null,
     checks: checks
       .filter((check) => check && typeof check === 'object' && typeof check.text === 'string' && check.text.trim())
       .slice(0, MAX_CHECKS)
@@ -234,7 +236,8 @@ export function createMission(board, input) {
 /**
  * Changes fields of a mission and returns it. Completing it (`status: 'done'`)
  * grants its points to whoever it is assigned to, or to this device's member
- * when it is nobody's; reopening it takes them back.
+ * when it is nobody's; reopening it takes them back. Completing a mission
+ * that repeats also puts the next one on the calendar (see `addFollowing`).
  */
 export function updateMission(board, id, patch) {
   const mission = findMission(board, id);
@@ -245,9 +248,64 @@ export function updateMission(board, id, patch) {
     next.completedBy = next.assigneeId ?? state.me;
     next.completedAt = next.updatedAt;
   }
+  const completed = next.status === 'done' && mission.status !== 'done';
   Object.assign(mission, cleanMission(next), { v: mission.v + 1, dirty: true });
+  if (completed && mission.repeatDays) addFollowing(board, mission);
   commit(board);
   return mission;
+}
+
+/**
+ * The id of the mission that follows a repeating one. It is worked out from
+ * the completed one's id, so two members completing it at the same time put
+ * one next mission on the calendar, not two.
+ */
+function followingId(id) {
+  let out = '';
+  for (let part = 0; part < 4; part++) {
+    let hash = 0x811c9dc5 ^ part; // FNV-1a, four times with a different start
+    for (const char of `${id}:next`) {
+      hash ^= char.charCodeAt(0);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    out += hash.toString(16).padStart(8, '0');
+  }
+  return out;
+}
+
+/**
+ * Puts the next round of a repeating mission on the calendar: the same
+ * mission, due `repeatDays` days after this one was completed (at its usual
+ * time of day), with its checklist cleared and nobody on it yet.
+ */
+function addFollowing(board, mission) {
+  const id = followingId(mission.id);
+  if (findMission(board, id)) return;
+  const usual = new Date(mission.dueAt);
+  const due = new Date(mission.completedAt);
+  due.setDate(due.getDate() + mission.repeatDays);
+  due.setHours(usual.getHours(), usual.getMinutes(), 0, 0);
+  const now = new Date().toISOString();
+  const { v, dirty, synced, ...content } = mission;
+  board.missions.push({
+    ...cleanMission({
+      ...content,
+      status: 'pending',
+      dueAt: due.toISOString(),
+      checks: (mission.checks || []).map((check) => ({ ...check, done: false })),
+      createdAt: now,
+      updatedAt: now,
+    }),
+    id,
+    v: 1,
+    dirty: true,
+    synced: false,
+  });
+}
+
+/** The mission that followed a completed repeating one, if it is still there. */
+export function followingOf(board, mission) {
+  return mission?.repeatDays ? findMission(board, followingId(mission.id)) : null;
 }
 
 export function deleteMission(board, id) {
