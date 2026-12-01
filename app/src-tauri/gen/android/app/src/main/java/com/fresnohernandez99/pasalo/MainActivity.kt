@@ -1,4 +1,4 @@
-package com.neomambi.pasalo
+package com.fresnohernandez99.pasalo
 
 import android.app.PictureInPictureParams
 import android.content.pm.PackageManager

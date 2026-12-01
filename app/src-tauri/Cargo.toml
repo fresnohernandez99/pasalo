@@ -38,3 +38,5 @@ tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 # Notificaciones del sistema en escritorio (en Android van por PasaloPlugin.kt).
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-notification = "2"
+# Finds the folders of the old app identifier, to move them (migrate.rs).
+dirs = "6"

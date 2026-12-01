@@ -4003,10 +4003,11 @@ dependencies = [
 
 [[package]]
 name = "pasalo-app"
-version = "1.0.13"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "bytes",
+ "dirs 6.0.0",
  "if-addrs",
  "pasalo-call",
  "pasalo-core",
@@ -4025,7 +4026,7 @@ dependencies = [
 
 [[package]]
 name = "pasalo-call"
-version = "1.0.13"
+version = "1.1.0"
 dependencies = [
  "codec2",
  "cpal",
@@ -4036,7 +4037,7 @@ dependencies = [
 
 [[package]]
 name = "pasalo-cli"
-version = "1.0.13"
+version = "1.1.0"
 dependencies = [
  "anyhow",
  "bytes",
@@ -4051,7 +4052,7 @@ dependencies = [
 
 [[package]]
 name = "pasalo-core"
-version = "1.0.13"
+version = "1.1.0"
 dependencies = [
  "blake3",
  "bytes",

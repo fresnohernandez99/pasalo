@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Pasalo",
-  "version": "1.0.13",
-  "identifier": "com.neomambi.pasalo",
+  "version": "1.1.0",
+  "identifier": "com.fresnohernandez99.pasalo",
   "build": {
     "frontendDist": "../ui"
   },

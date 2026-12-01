@@ -1,4 +1,4 @@
-package com.neomambi.pasalo
+package com.fresnohernandez99.pasalo
 
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
@@ -28,7 +28,7 @@ class MissionsWidget : AppWidgetProvider() {
   }
 
   companion object {
-    const val ACTION_OPEN = "com.neomambi.pasalo.MISSIONS"
+    const val ACTION_OPEN = "com.fresnohernandez99.pasalo.MISSIONS"
     private const val PREFS = "missions_widget"
     private const val MODE_GUIDE = "guide"
 

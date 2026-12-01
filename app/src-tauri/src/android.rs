@@ -14,7 +14,7 @@ pub struct Android(PluginHandle<Wry>);
 pub fn init() -> TauriPlugin<Wry> {
     Builder::new("pasalo")
         .setup(|app, api| {
-            let handle = api.register_android_plugin("com.neomambi.pasalo", "PasaloPlugin")?;
+            let handle = api.register_android_plugin("com.fresnohernandez99.pasalo", "PasaloPlugin")?;
             app.manage(Android(handle));
             Ok(())
         })

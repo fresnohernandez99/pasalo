@@ -1,3 +1,3 @@
 // Lo escribe web/build.sh.
-export const VERSION = "1.0.13";
-export const BUILD = "a781fac6d757";
+export const VERSION = "1.1.0";
+export const BUILD = "eaa34183a1f6";

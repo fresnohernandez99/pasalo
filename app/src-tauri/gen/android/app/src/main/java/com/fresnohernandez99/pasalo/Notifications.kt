@@ -1,4 +1,4 @@
-package com.neomambi.pasalo
+package com.fresnohernandez99.pasalo
 
 import android.app.Activity
 import android.app.NotificationChannel
@@ -26,9 +26,9 @@ object Notifications {
   private const val CALLS = "pasalo_calls"
   const val CALL_NOTIFICATION = 4700
 
-  const val ACTION_OPEN = "com.neomambi.pasalo.OPEN_CHAT"
-  const val ACTION_ANSWER = "com.neomambi.pasalo.ANSWER"
-  const val ACTION_DECLINE = "com.neomambi.pasalo.DECLINE"
+  const val ACTION_OPEN = "com.fresnohernandez99.pasalo.OPEN_CHAT"
+  const val ACTION_ANSWER = "com.fresnohernandez99.pasalo.ANSWER"
+  const val ACTION_DECLINE = "com.fresnohernandez99.pasalo.DECLINE"
   const val EXTRA_PEER = "peer"
   const val EXTRA_CALL = "call"
 

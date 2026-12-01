@@ -8,6 +8,8 @@ mod chat;
 mod error;
 mod files;
 mod links;
+#[cfg(desktop)]
+mod migrate;
 mod net;
 mod notify;
 mod settings;
@@ -130,6 +132,9 @@ pub fn run() {
             .with_writer(std::io::stderr)
             .try_init();
     }
+    let context = tauri::generate_context!();
+    #[cfg(desktop)]
+    migrate::old_identifier(&context.config().identifier);
     let builder = tauri::Builder::default();
     // En Windows y Linux abrir un enlace lanza otra instancia: se le pasa a la
     // que ya está abierta y esa se cierra. Tiene que ir antes que deep-link.
@@ -167,7 +172,7 @@ pub fn run() {
             notify::notify_message, notify::notify_call, notify::notify_clear, notify::notify_take,
             notify::permissions, notify::permission_request
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error al iniciar Pasalo")
         .run(|_app, _event| {
             // macOS: tocar el icono del Dock con la ventana escondida la vuelve a abrir.

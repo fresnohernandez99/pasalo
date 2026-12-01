@@ -112,7 +112,7 @@
       const open = $('open');
       open.textContent = t.open;
       open.href = android
-        ? `intent://add?${query}#Intent;scheme=pasalo;package=com.neomambi.pasalo;end`
+        ? `intent://add?${query}#Intent;scheme=pasalo;end`
         : custom;
       open.hidden = false;
       $('manual').textContent = t.manual;

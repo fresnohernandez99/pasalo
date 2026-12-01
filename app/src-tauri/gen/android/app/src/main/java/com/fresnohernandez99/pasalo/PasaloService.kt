@@ -1,4 +1,4 @@
-package com.neomambi.pasalo
+package com.fresnohernandez99.pasalo
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -34,7 +34,7 @@ class PasaloService : Service() {
   companion object {
     private const val CHANNEL = "pasalo_online"
     private const val NOTIFICATION = 4645
-    private const val ACTION_CLOSE = "com.neomambi.pasalo.CLOSE"
+    private const val ACTION_CLOSE = "com.fresnohernandez99.pasalo.CLOSE"
 
     /** Llamada en marcha: 0 ninguna, 1 de voz, 2 de vídeo. */
     const val MEDIA_NONE = 0
