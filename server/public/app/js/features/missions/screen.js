@@ -1,8 +1,10 @@
-// The missions screen: a map with the missions of a list as pins, and a panel
-// beside it (below it on a phone) with the agenda, a mission, the rewards or
-// the lists. What a mission is made of is edited one part per screen: its
-// checklist, its type, its place and its details. During guidance the map
-// fills the screen, and the checklist can be pulled up under it.
+// The missions screen: a map with the missions of a list as pins and, under
+// it, a bar with the mission that comes next. The bar opens the agenda, which
+// like a mission, the rewards and the lists is a page of its own: the map
+// steps aside. Only what needs the map (choosing a place) stays under it.
+// What a mission is made of is edited one part per page: its checklist, its
+// type, its place and its details. During guidance the map fills the screen,
+// and the checklist can be pulled up under it.
 //
 // The panel is drawn from scratch on every change (it is small); what is
 // being typed and the focus are carried over.
@@ -91,21 +93,24 @@ const panelEl = $('#ms-panel');
 
 /**
  * What the panel is showing:
- *   { kind: 'agenda' }
+ *   { kind: 'map' }               the bar under the map: the next mission, and the way to the agenda
+ *   { kind: 'agenda' }            the missions of the list, by day
  *   { kind: 'detail', id }
  *   { kind: 'checks', id }        the checklist of a mission
  *   { kind: 'edit', id }          what can be edited in a mission: one row per part
  *   { kind: 'edit-type', id }     its type
  *   { kind: 'edit-place', id }    its place, chosen on the map (see `form`)
  *   { kind: 'edit-details', id }  its title, time, assignee, reward, repeat and note (see `form`)
- *                                 On a phone all of these but the place take the whole screen.
+ *                                 All of these but the place take the whole screen.
  *   { kind: 'new-type' }          adding a mission, step 1: its type
  *   { kind: 'new-place', type }   step 2: its place
  *   { kind: 'new-here', place }   adding one at a point tapped on the map: only the type is left
  *   { kind: 'rewards' }           the points: this member's, the scoreboard and what each type is worth
  *   { kind: 'boards' }            the lists, and the settings of the current one
  */
-let panel = { kind: 'agenda' };
+let panel = { kind: 'map' };
+/** Where "back" leads from a page: the map or the agenda, whichever was last on screen. */
+let base = 'map';
 /** What is being edited: `{ place }` while choosing the place, the fields of the form on the details. */
 let form = null;
 /** During guidance: whether the checklist is pulled up under the map. */
@@ -150,8 +155,8 @@ const isOpen = () => !screen.hidden;
 const board = () => currentBoard();
 /** The panels that are about one mission. */
 const MISSION_PANELS = new Set(['detail', 'checks', 'edit', 'edit-type', 'edit-place', 'edit-details']);
-/** Those that are a screen of their own on a phone (see missions.css). */
-const FULL_PANELS = new Set(['checks', 'edit', 'edit-type', 'edit-details', 'rewards']);
+/** Those that are a page of their own, without the map (see missions.css). The rest sit under it. */
+const FULL_PANELS = new Set(['agenda', 'detail', 'checks', 'edit', 'edit-type', 'edit-details', 'new-type', 'rewards', 'boards']);
 const panelMission = () => (MISSION_PANELS.has(panel.kind) ? findMission(board(), panel.id) : null);
 
 // ---------- opening and closing ----------
@@ -164,7 +169,7 @@ export function openMissions(boardId) {
   if (boardId && findBoard(boardId)) selectBoard(boardId);
   if (!isOpen()) {
     positionSource = devMode() ? 'auto' : 'gps';
-    show({ kind: 'agenda' });
+    show({ kind: 'map' });
     screen.hidden = false;
     updateLayers($('#ms-close'));
     startPolling();
@@ -172,7 +177,7 @@ export function openMissions(boardId) {
     watchUser();
     startMap();
   } else if (boardId) {
-    show({ kind: 'agenda' });
+    show({ kind: 'map' });
   }
   render();
   map?.resize();
@@ -265,19 +270,21 @@ onBack(() => {
   else if (!$('#ms-places-menu').hidden) $('#ms-places-menu').hidden = true;
   else if (panel.kind.startsWith('edit-')) show({ kind: 'edit', id: panel.id });
   else if (panel.kind === 'edit' || panel.kind === 'checks') showMission(panelMission());
-  else if (panel.kind !== 'agenda') show({ kind: 'agenda' });
-  else closeMissions();
+  else if (panel.kind === 'map') closeMissions();
+  else if (panel.kind === 'agenda') show({ kind: 'map' });
+  else show({ kind: base });
   return true;
 });
 
 $('#ms-close').addEventListener('click', closeMissions);
-$('#ms-board').addEventListener('click', () => show(panel.kind === 'boards' ? { kind: 'agenda' } : { kind: 'boards' }));
-$('#ms-points').addEventListener('click', () => show(panel.kind === 'rewards' ? { kind: 'agenda' } : { kind: 'rewards' }));
+$('#ms-board').addEventListener('click', () => show(panel.kind === 'boards' ? { kind: 'map' } : { kind: 'boards' }));
+$('#ms-points').addEventListener('click', () => show(panel.kind === 'rewards' ? { kind: 'map' } : { kind: 'rewards' }));
 
 // ---------- panels ----------
 
 function show(next) {
   panel = next;
+  if (next.kind === 'map' || next.kind === 'agenda') base = next.kind;
   form = null;
   results = [];
   clearTimeout(searchTimer);
@@ -287,7 +294,7 @@ function show(next) {
 
 function showMission(mission) {
   if (!mission) {
-    show({ kind: 'agenda' });
+    show({ kind: base });
     return;
   }
   show({ kind: 'detail', id: mission.id });
@@ -432,7 +439,7 @@ function completeNavigation() {
   const mission = findMission(board(), nav.missionId);
   navigation.stop();
   if (mission) completeMission(mission);
-  show({ kind: 'agenda' });
+  show({ kind: 'map' });
 }
 
 function onNavigation(state) {
@@ -844,11 +851,32 @@ function agendaHtml(owner) {
       .join('');
   return `
     <header class="ms-panel-head">
-      <h2>${esc(t('missions.agenda.title'))}</h2>
+      ${backButton('to-map')}
+      <h2 class="grow">${esc(owner.name)}</h2>
       <button type="button" class="primary small" data-act="new">${icon('plus')}${esc(t('missions.agenda.add'))}</button>
     </header>
     ${groups.length === 0 ? `<p class="sub ms-empty">${esc(t('missions.agenda.empty'))}</p>` : ''}
     ${groups.map((group) => `<div><h3 class="ms-group">${esc(group.label)}</h3><ul class="ms-list">${rows(group.missions)}</ul></div>`).join('')}`;
+}
+
+/** The bar under the map: the mission that comes next in the list and how many are open. Opens the agenda. */
+function barHtml(owner) {
+  const open = owner.missions.filter((mission) => mission.status !== 'done').sort((a, b) => a.dueAt.localeCompare(b.dueAt));
+  const next = open[0];
+  const when = next ? `${formatWeekday(new Date(next.dueAt))} · ${formatTime(next.dueAt)}` : '';
+  return `
+    <div class="ms-bar">
+      <button type="button" class="ms-row ms-bar-open" data-act="list">
+        ${next ? typeBadge(next.type) : rowIcon('checklist')}
+        <span class="ms-row-text">
+          <span class="ms-row-title">${esc(next ? next.title : t('missions.title'))}</span>
+          <span class="sub">${esc(next ? [when, next.address].filter(Boolean).join(' · ') : t('missions.bar.empty'))}</span>
+        </span>
+        ${open.length > 1 ? `<span class="ms-tag">${open.length}</span>` : ''}
+        ${CHEVRON}
+      </button>
+      <button type="button" class="primary ms-bar-add" data-act="new" title="${esc(t('missions.agenda.add'))}" aria-label="${esc(t('missions.agenda.add'))}">${icon('plus')}</button>
+    </div>`;
 }
 
 function typeGridHtml(owner, act, selected) {
@@ -1208,8 +1236,10 @@ function panelHtml(owner) {
     case 'detail':
       if (mission) return detailHtml(owner, mission);
       break;
+    case 'agenda':
+      return agendaHtml(owner);
   }
-  return agendaHtml(owner);
+  return barHtml(owner);
 }
 
 let lastHtml = '';
@@ -1225,7 +1255,7 @@ function render() {
   if (!owner) return;
   // The mission on screen was deleted by someone else: back to the agenda.
   if (MISSION_PANELS.has(panel.kind) && !panelMission()) {
-    panel = { kind: 'agenda' };
+    panel = { kind: base };
     form = null;
   }
 
@@ -1239,13 +1269,14 @@ function render() {
       : t('missions.boards.waiting');
   $('#ms-points-count').textContent = pointsByMember(owner.missions).get(myId()) ?? 0;
 
-  // The checklist and the editing screens take the whole screen on a phone
-  // (see missions.css); during guidance the checklist stays under the map.
-  const editing = FULL_PANELS.has(panel.kind) && !isNavigating();
-  if (editing !== screen.classList.contains('editing')) {
-    screen.classList.toggle('editing', editing);
+  // The pages take the whole screen (see missions.css); during guidance the
+  // map does, and the checklist stays under it.
+  const paged = FULL_PANELS.has(panel.kind) && !isNavigating();
+  if (paged !== screen.classList.contains('paged')) {
+    screen.classList.toggle('paged', paged);
     map?.resize();
   }
+  screen.classList.toggle('on-map', panel.kind === 'map');
 
   const html = panelHtml(owner);
   if (html !== lastHtml) {
@@ -1329,6 +1360,12 @@ panelEl.addEventListener('click', async (ev) => {
   const { act } = target.dataset;
   switch (act) {
     case 'back':
+      show({ kind: base });
+      break;
+    case 'to-map':
+      show({ kind: 'map' });
+      break;
+    case 'list':
       show({ kind: 'agenda' });
       break;
     case 'new':
@@ -1426,7 +1463,7 @@ panelEl.addEventListener('click', async (ev) => {
     case 'delete':
       if (mission && (await confirm(t('missions.delete_confirm', { title: mission.title }), t('missions.delete')))) {
         deleteMission(owner, mission.id);
-        show({ kind: 'agenda' });
+        show({ kind: base });
       }
       break;
     case 'check-toggle':
@@ -1464,7 +1501,7 @@ panelEl.addEventListener('click', async (ev) => {
       break;
     case 'select-board':
       selectBoard(target.dataset.id);
-      show({ kind: 'agenda' });
+      show({ kind: 'map' });
       syncAll();
       break;
     case 'invite':
@@ -1479,7 +1516,7 @@ panelEl.addEventListener('click', async (ev) => {
         // The list is gone from here at once; telling the server can take a while.
         const leaving = leaveBoard(owner);
         if (!boards().length) createBoard(t('missions.default_list'));
-        show({ kind: 'agenda' });
+        show({ kind: 'map' });
         await leaving;
       }
       break;
@@ -1520,7 +1557,7 @@ panelEl.addEventListener('submit', (ev) => {
     const name = $('[data-keep="new-board"]', ev.target).value.trim();
     if (!name) return;
     createBoard(name);
-    show({ kind: 'agenda' });
+    show({ kind: 'map' });
   } else if (kind === 'rename') {
     renameBoard(owner, $('[data-keep="rename"]', ev.target).value);
     toast(t('missions.boards.renamed'));

@@ -508,6 +508,7 @@ export default {
   'missions.agenda.title': "План",
   'missions.agenda.add': "Новая миссия",
   'missions.agenda.empty': "Пока ничего не запланировано. Добавьте первую миссию или коснитесь нужного места на карте.",
+  'missions.bar.empty': "Пока ничего не запланировано",
   'missions.agenda.overdue': "Просрочено",
   'missions.agenda.today': "Сегодня",
   'missions.agenda.tomorrow': "Завтра",

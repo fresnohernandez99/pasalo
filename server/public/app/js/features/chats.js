@@ -92,7 +92,7 @@ function row({ peer, ts }) {
         <div class="sub">${esc(sub)}</div>
       </div>
       ${unread ? `<span class="badge">${unread}</span>` : ''}
-      ${missions ? `<button class="icon-btn" data-act="missions" data-board="${esc(missions.id)}" title="${esc(missions.name)}" aria-label="${esc(missions.name)}">${icon('pin')}</button>` : ''}
+      ${missions ? `<button class="icon-btn" data-act="missions" data-board="${esc(missions.id)}" title="${esc(missions.name)}" aria-label="${esc(missions.name)}">${icon('checklist')}</button>` : ''}
       <button class="icon-btn subtle" data-act="delete" title="${esc(t('past.delete'))}" aria-label="${esc(t('past.delete'))}">${icon('trash')}</button>
     </div>`;
 }

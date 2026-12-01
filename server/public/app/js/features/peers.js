@@ -168,7 +168,7 @@ function peerRow(p) {
         <div class="sub">${esc(peerWhere(p))}</div>
       </div>
       ${unread ? `<span class="badge">${unread}</span>` : ''}
-      ${missions || canAsk ? `<button class="icon-btn${missions ? '' : ' subtle'}" data-act="missions" data-board="${esc(missions?.id ?? '')}" title="${esc(missionsTitle)}" aria-label="${esc(missionsTitle)}">${icon('pin')}</button>` : ''}
+      ${missions || canAsk ? `<button class="icon-btn${missions ? '' : ' subtle'}" data-act="missions" data-board="${esc(missions?.id ?? '')}" title="${esc(missionsTitle)}" aria-label="${esc(missionsTitle)}">${icon('checklist')}</button>` : ''}
       <button class="icon-btn" data-act="files" title="${esc(t('peers.send_files'))}" aria-label="${esc(t('peers.send_files'))}">${icon('upload')}</button>
       ${removable ? `<button class="icon-btn subtle" data-act="remove" title="${esc(t('btn.remove'))}" aria-label="${esc(t('btn.remove'))}">${icon('close')}</button>` : ''}
       ${leave ? `<button class="icon-btn subtle" data-act="leave" title="${esc(t('chat.end'))}" aria-label="${esc(t('chat.end'))}">${icon('close')}</button>` : ''}

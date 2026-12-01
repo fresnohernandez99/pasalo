@@ -240,7 +240,7 @@ function logParts(m) {
     return { icon: 'game', title: t(`game.${l.game}`), sub: t(`game.log_${l.result}`, { name: chat.peer?.name || '' }) };
   }
   if (l.type === 'missions') {
-    return { icon: 'pin', title: l.name || t('missions.title'), sub: t(`missions.log.${l.event}`, { name: chat.peer?.name || '' }) };
+    return { icon: 'checklist', title: l.name || t('missions.title'), sub: t(`missions.log.${l.event}`, { name: chat.peer?.name || '' }) };
   }
   if (l.type === 'files') {
     const names = Array.isArray(l.names) ? l.names : [];

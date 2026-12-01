@@ -81,7 +81,7 @@ function render() {
   if (request) {
     setHtml(
       bar,
-      `<span class="strip-icon">${icon('pin')}</span>
+      `<span class="strip-icon">${icon('checklist')}</span>
       <span class="grow">${esc(t('missions.together.wants', { name: peer.name }))}</span>
       <button class="ghost small" data-act="no">${esc(t('btn.decline'))}</button>
       <button class="primary small" data-act="yes">${esc(t('btn.accept'))}</button>`,
@@ -89,7 +89,7 @@ function render() {
   }
 }
 
-$('#chat-missions').innerHTML = icon('pin');
+$('#chat-missions').innerHTML = icon('checklist');
 $('#chat-missions').addEventListener('click', () => {
   const peer = activePeer();
   if (!supported(peer)) return;

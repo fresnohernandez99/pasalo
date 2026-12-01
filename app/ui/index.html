@@ -114,7 +114,7 @@
         </button>
         <!-- Not a tab: opens the missions screen (see missions/screen.js). -->
         <button id="open-missions" class="tab" type="button">
-          <span data-icon="pin"></span>
+          <span data-icon="checklist"></span>
           <span data-i18n="missions.title"></span>
           <span class="badge" id="missions-badge" hidden></span>
         </button>
@@ -508,8 +508,9 @@
   </section>
 
   <!-- Missions: errands on a map, alone or shared with the people of a chat
-       (see js/features/missions/). The map on one side and a panel on the
-       other; during guidance the map takes the whole screen. -->
+       (see js/features/missions/). The map with a bar under it; the agenda
+       and a mission are pages of their own. During guidance the map takes
+       the whole screen. -->
   <section id="missions" class="screen missions" hidden>
     <header class="screen-head ms-head">
       <button id="ms-close" class="icon-btn" type="button" data-i18n-title="btn.back"><span data-icon="back"></span></button>

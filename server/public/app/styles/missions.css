@@ -1,6 +1,8 @@
 /* Missions (js/features/missions/).
- *   Phone: header / map / panel, stacked.
- *   Wide:  panel beside the map.
+ *   On the map: header / map / panel, stacked. The panel is a bar with the
+ *   next mission, or a sheet while a place is being chosen.
+ *   On a page (the agenda, a mission, its parts, the rewards, the lists): the
+ *   panel alone; the header and the map step aside.
  *   During guidance the header and the panel hide and the map fills the screen.
  */
 
@@ -57,34 +59,35 @@
 .ms-panel .field input, .ms-panel .field select, .ms-panel .field textarea { width: 100%; }
 .ms-panel textarea { resize: vertical; }
 
-@media (min-width: 860px) {
-  .ms-body { flex-direction: row; }
-  .ms-panel { width: 380px; max-height: none; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
-}
+/* On a wide window the panel keeps a readable width, in the middle. */
+.ms-panel { align-self: center; width: min(100%, 720px); }
 
-/* The checklist of a mission and the screens that edit it (all but the one
-   that chooses the place, which needs the map). On a phone each is a screen
-   of its own: the map and the header step aside. On a wide window the panel
-   already has a column to itself. */
-@media (max-width: 859px) {
-  .missions.editing .ms-head,
-  .missions.editing .ms-map-area { display: none; }
-  .missions.editing .ms-panel { flex: 1; max-height: none; padding-top: max(10px, var(--safe-top)); border-radius: 0; box-shadow: none; }
-  .missions.editing .ms-form { flex: 1; }
-  /* Save and cancel stay in reach however long the form is. */
-  .missions.editing .ms-form > .ms-actions { position: sticky; bottom: calc(-14px - var(--nav)); margin: auto -14px calc(-14px - var(--nav)); padding: 10px 14px calc(10px + var(--nav)); background: var(--surface); border-top: 1px solid var(--border); }
-}
+/* The bar under the map: the next mission (opens the agenda) and "new". */
+.missions.on-map .ms-panel { padding-top: 10px; padding-bottom: calc(10px + var(--nav)); }
+.ms-bar { display: flex; align-items: center; gap: 8px; }
+.ms-bar-open { flex: 1; min-width: 0; }
+.ms-bar-add { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 50%; }
+.ms-bar-add .i { width: 20px; height: 20px; }
+
+/* The pages: the agenda, a mission, its checklist and the screens that edit
+   it (all but the one that chooses the place, which needs the map), the
+   rewards and the lists. The map and the header step aside. */
+.missions.paged .ms-head,
+.missions.paged .ms-map-area { display: none; }
+.missions.paged .ms-body { background: var(--surface); }
+.missions.paged .ms-panel { flex: 1; max-height: none; padding-top: max(10px, var(--safe-top)); border-radius: 0; box-shadow: none; }
+.missions.paged .ms-form { flex: 1; }
+/* Save and cancel stay in reach however long the form is. */
+.missions.paged .ms-form > .ms-actions { position: sticky; bottom: calc(-14px - var(--nav)); margin: auto -14px calc(-14px - var(--nav)); padding: 10px 14px calc(10px + var(--nav)); background: var(--surface); border-top: 1px solid var(--border); }
 
 .missions.navigating .ms-head,
 .missions.navigating .ms-panel,
 .missions.navigating .ms-places { display: none; }
 /* The checklist pulled up under the map during guidance (never in the floating window). */
 .missions.navigating.nav-sheet:not(.pip) .ms-panel { display: flex; }
-@media (max-width: 859px) {
-  .missions.navigating.nav-sheet .ms-panel { max-height: 50%; }
-  .missions.navigating.nav-sheet:not(.pip) .ms-hud { padding-bottom: 12px; }
-  .missions.navigating.nav-sheet:not(.pip) .maplibregl-ctrl-bottom-right { bottom: 134px; }
-}
+.missions.navigating.nav-sheet .ms-panel { max-height: 50%; }
+.missions.navigating.nav-sheet:not(.pip) .ms-hud { padding-bottom: 12px; }
+.missions.navigating.nav-sheet:not(.pip) .maplibregl-ctrl-bottom-right { bottom: 134px; }
 
 /* ---------- panel pieces ---------- */
 

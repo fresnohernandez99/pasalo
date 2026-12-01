@@ -508,6 +508,7 @@ export default {
   'missions.agenda.title': "Agenda",
   'missions.agenda.add': "Nueva misión",
   'missions.agenda.empty': "Aún no hay nada planeado. Añade la primera misión, o toca el mapa donde será.",
+  'missions.bar.empty': "Aún no hay nada planeado",
   'missions.agenda.overdue': "Atrasadas",
   'missions.agenda.today': "Hoy",
   'missions.agenda.tomorrow': "Mañana",

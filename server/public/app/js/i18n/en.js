@@ -508,6 +508,7 @@ export default {
   'missions.agenda.title': "Agenda",
   'missions.agenda.add': "New mission",
   'missions.agenda.empty': "Nothing planned yet. Add the first mission, or tap the map where it will be.",
+  'missions.bar.empty': "Nothing planned yet",
   'missions.agenda.overdue': "Overdue",
   'missions.agenda.today': "Today",
   'missions.agenda.tomorrow': "Tomorrow",
