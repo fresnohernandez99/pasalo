@@ -1,14 +1,18 @@
 // The missions screen: a map with the missions of a list as pins, and a panel
-// beside it (below it on a phone) with the agenda, a mission, its form, the
-// rewards or the lists. During guidance the map fills the screen.
+// beside it (below it on a phone) with the agenda, a mission, the rewards or
+// the lists. What a mission is made of is edited one part per screen: its
+// checklist, its type, its place and its details. During guidance the map
+// fills the screen, and the checklist can be pulled up under it.
 //
 // The panel is drawn from scratch on every change (it is small); what is
 // being typed and the focus are carried over.
 
 import { t } from '../../i18n/index.js';
-import { on } from '../../lib/bus.js';
+import { avatarSvg, isAvatar } from '../../lib/avatars.js';
+import { emit, on } from '../../lib/bus.js';
 import { $, $$, esc } from '../../lib/dom.js';
 import { icon } from '../../lib/icons.js';
+import { gamePoints, spentPoints } from '../../lib/profile-store.js';
 import { invoke } from '../../lib/tauri.js';
 import { toast } from '../../lib/toast.js';
 import { app } from '../../state.js';
@@ -35,12 +39,12 @@ import {
   MAX_CHECK_TEXT,
   MAX_NOTE,
   MAX_REPEAT_DAYS,
-  MAX_REWARD,
   MAX_TITLE,
   MISSION_TYPE_IDS,
   checkProgress,
-  effectiveReward,
+  monthDay,
   pointsByMember,
+  repeats,
   typeBadge,
 } from './model.js';
 import { POSITION_SOURCES, createNavigation } from './navigation.js';
@@ -48,6 +52,7 @@ import { watchDevicePosition } from './position.js';
 import { fetchPlacePhotos } from './place-photos.js';
 import { PLACE_CATEGORIES, PLACE_CATEGORY_IDS, loadVisibleCategories, saveVisibleCategories } from './places.js';
 import { TRAVEL_MODES } from './routing.js';
+import { gameWinReward, gameWinsPerDay, refreshRules, rewardFor, typeReward } from './rules.js';
 import { completionTiming, playCheck, playMissionComplete, primeSounds } from './sounds.js';
 import {
   addCheck,
@@ -63,10 +68,10 @@ import {
   memberHue,
   memberOf,
   myId,
+  nextMember,
   removeCheck,
   renameBoard,
   selectBoard,
-  setTypeReward,
   toggleCheck,
   updateMission,
 } from './store.js';
@@ -88,20 +93,23 @@ const panelEl = $('#ms-panel');
  * What the panel is showing:
  *   { kind: 'agenda' }
  *   { kind: 'detail', id }
- *   { kind: 'edit', id }          editing a mission (see `form`): on a phone this
- *                                 takes the whole screen, and the map only comes
- *                                 back to choose the place (see `pickingPlace`)
+ *   { kind: 'checks', id }        the checklist of a mission
+ *   { kind: 'edit', id }          what can be edited in a mission: one row per part
+ *   { kind: 'edit-type', id }     its type
+ *   { kind: 'edit-place', id }    its place, chosen on the map (see `form`)
+ *   { kind: 'edit-details', id }  its title, time, assignee, reward, repeat and note (see `form`)
+ *                                 On a phone all of these but the place take the whole screen.
  *   { kind: 'new-type' }          adding a mission, step 1: its type
  *   { kind: 'new-place', type }   step 2: its place
  *   { kind: 'new-here', place }   adding one at a point tapped on the map: only the type is left
- *   { kind: 'rewards' }
+ *   { kind: 'rewards' }           the points: this member's, the scoreboard and what each type is worth
  *   { kind: 'boards' }            the lists, and the settings of the current one
  */
 let panel = { kind: 'agenda' };
-/** The mission being edited: its fields as the form has them, and its place. */
+/** What is being edited: `{ place }` while choosing the place, the fields of the form on the details. */
 let form = null;
-/** While editing: the form stepped aside and the map is shown to choose the place on it. */
-let pickingPlace = false;
+/** During guidance: whether the checklist is pulled up under the map. */
+let navSheet = false;
 /** Results of the place search box. */
 let results = [];
 let searchTimer = null;
@@ -140,7 +148,11 @@ const isNavigating = () => nav.status !== 'idle';
 
 const isOpen = () => !screen.hidden;
 const board = () => currentBoard();
-const panelMission = () => (panel.kind === 'detail' || panel.kind === 'edit' ? findMission(board(), panel.id) : null);
+/** The panels that are about one mission. */
+const MISSION_PANELS = new Set(['detail', 'checks', 'edit', 'edit-type', 'edit-place', 'edit-details']);
+/** Those that are a screen of their own on a phone (see missions.css). */
+const FULL_PANELS = new Set(['checks', 'edit', 'edit-type', 'edit-details', 'rewards']);
+const panelMission = () => (MISSION_PANELS.has(panel.kind) ? findMission(board(), panel.id) : null);
 
 // ---------- opening and closing ----------
 
@@ -156,6 +168,7 @@ export function openMissions(boardId) {
     screen.hidden = false;
     updateLayers($('#ms-close'));
     startPolling();
+    refreshRules();
     watchUser();
     startMap();
   } else if (boardId) {
@@ -244,13 +257,14 @@ function releaseMap() {
   mapStarted = false;
 }
 
-// Back: out of guidance, then back to the agenda, then out of the screen.
+// Back: out of guidance, then one screen back at a time, then out of the screen.
 onBack(() => {
   if (!isOpen()) return false;
-  if (isNavigating()) endNavigation();
+  if (navSheet) setNavSheet(false);
+  else if (isNavigating()) endNavigation();
   else if (!$('#ms-places-menu').hidden) $('#ms-places-menu').hidden = true;
-  else if (panel.kind === 'edit' && pickingPlace) setPickingPlace(false);
-  else if (panel.kind === 'edit') showMission(panelMission());
+  else if (panel.kind.startsWith('edit-')) show({ kind: 'edit', id: panel.id });
+  else if (panel.kind === 'edit' || panel.kind === 'checks') showMission(panelMission());
   else if (panel.kind !== 'agenda') show({ kind: 'agenda' });
   else closeMissions();
   return true;
@@ -265,7 +279,6 @@ $('#ms-points').addEventListener('click', () => show(panel.kind === 'rewards' ? 
 function show(next) {
   panel = next;
   form = null;
-  pickingPlace = false;
   results = [];
   clearTimeout(searchTimer);
   searchAbort?.abort();
@@ -281,32 +294,39 @@ function showMission(mission) {
   map?.focus(mission);
 }
 
-function editMission(mission) {
-  panel = { kind: 'edit', id: mission.id };
-  pickingPlace = false;
-  results = [];
-  form = {
-    title: mission.title,
-    type: mission.type,
-    dueAt: mission.dueAt,
-    assigneeId: mission.assigneeId ?? '',
-    // Text of the reward box; empty means "automatic".
-    reward: mission.reward == null ? '' : String(mission.reward),
-    note: mission.note,
-    // Text of the repeat box; empty means it is done once.
-    repeat: mission.repeatDays == null ? '' : String(mission.repeatDays),
-    place: { lat: mission.lat, lng: mission.lng, label: mission.address },
-  };
+/** Opens the screen that edits one part of a mission: 'edit-place' or 'edit-details'. */
+function editPart(kind, mission) {
+  show({ kind, id: mission.id });
+  if (kind === 'edit-place') {
+    form = { place: { lat: mission.lat, lng: mission.lng, label: mission.address } };
+  } else {
+    form = {
+      title: mission.title,
+      dueAt: mission.dueAt,
+      assigneeId: mission.assigneeId ?? '',
+      note: mission.note,
+      // How it comes back: `none`, `days` (every so many, in `repeat`), `start` or `end` (of each month).
+      repeatMode: mission.repeatMonth || (mission.repeatDays ? 'days' : 'none'),
+      repeat: mission.repeatDays == null ? '' : String(mission.repeatDays),
+      turns: !!mission.turns,
+    };
+  }
   render();
-  map?.focus(mission);
+  if (kind === 'edit-place') map?.focus(mission);
 }
 
-/** While editing, swaps the form for the map (to choose the place on it) and back. */
-function setPickingPlace(on) {
-  pickingPlace = on;
-  results = [];
-  render();
-  if (on && form) map?.focus(form.place);
+/**
+ * During guidance, pulls the checklist of the mission up under the map, or
+ * puts it away.
+ */
+function setNavSheet(on) {
+  if (on === navSheet) return;
+  navSheet = on;
+  screen.classList.toggle('nav-sheet', on);
+  if (on) show({ kind: 'checks', id: nav.missionId });
+  else if (panel.kind === 'checks') show({ kind: 'detail', id: panel.id });
+  map?.resize();
+  drawHudChecks();
 }
 
 /** Creates a mission of `type` at `place` with default values, and opens it. */
@@ -318,6 +338,8 @@ function addMission(type, place) {
     lng: place.lng,
     address: place.label,
     dueAt: nextFullHour(),
+    // Bills come every month, and the people of a list take turns paying them.
+    ...(type === 'bills' ? { dueAt: monthDay('end', new Date(nextFullHour())).toISOString(), repeatMonth: 'end', turns: true, assigneeId: myId() } : {}),
   });
   showMission(mission);
   // A tapped point has no address yet: look it up and fill it in afterwards.
@@ -349,7 +371,7 @@ function onMapClick(point) {
     navigation.setManualPosition(point);
   } else if (panel.kind === 'new-place') {
     addMission(panel.type, { ...point, label: '' });
-  } else if (panel.kind === 'edit' && form) {
+  } else if (panel.kind === 'edit-place' && form) {
     // Move the pin at once, then fill in its address when the lookup answers
     // (unless the pin has been moved again in the meantime).
     form.place = { ...point, label: '' };
@@ -360,13 +382,18 @@ function onMapClick(point) {
         render();
       }
     });
-  } else {
+  } else if (panel.kind !== 'edit-details') {
+    // (A stray tap on the map must not throw away what is being typed.)
     offerMissionAt(point);
   }
 }
 
+/** A mission that is someone's can only be completed (or set off for) by that member. */
+const canComplete = (mission) => !mission.assigneeId || mission.assigneeId === myId();
+
 /** Marks a mission as done and celebrates it. Called straight from a click, so sound is allowed. */
 function completeMission(mission) {
+  if (!canComplete(mission)) return;
   primeSounds();
   const owner = board();
   const done = updateMission(owner, mission.id, { status: 'done' });
@@ -413,6 +440,7 @@ function onNavigation(state) {
   nav = state;
   screen.classList.toggle('navigating', isNavigating());
   tellGuidance(nav.status === 'navigating');
+  if (!isNavigating()) setNavSheet(false);
   drawHud();
   drawMap();
   drawWidget();
@@ -601,18 +629,20 @@ function drawHud() {
       hud.innerHTML = `
         <div class="ms-hud-banner">${maneuverIcon('arrive')}<div><p class="ms-hud-distance">${esc(t('missions.nav.arrived'))}</p><p>${title}</p></div></div>
         <div class="ms-hud-footer">
+          ${HUD_CHECKS}
           <button type="button" class="ghost" data-nav="end">${esc(t('missions.nav.close'))}</button>
           <button type="button" class="primary" data-nav="complete">${esc(t('missions.mark_done'))}</button>
         </div>`;
     } else if (!guiding) {
       hud.innerHTML = `
         <div class="ms-hud-banner"><span class="ms-spinner"></span><p>${esc(t(status === 'locating' ? 'missions.nav.locating' : 'missions.nav.routing'))}</p></div>
-        <div class="ms-hud-footer"><strong class="grow">${title}</strong><button type="button" class="danger" data-nav="end">${esc(t('missions.nav.end'))}</button></div>`;
+        <div class="ms-hud-footer">${HUD_CHECKS}<strong class="grow">${title}</strong><button type="button" class="danger" data-nav="end">${esc(t('missions.nav.end'))}</button></div>`;
     } else {
       hud.innerHTML = `
         <div class="ms-hud-banner"><span id="ms-hud-icon"></span><div><p class="ms-hud-distance" id="ms-hud-distance"></p><p id="ms-hud-instruction"></p></div></div>
         ${positionSource === 'manual' ? `<p class="ms-hud-hint">${esc(t('missions.dev.manual_hint'))}</p>` : ''}
         <div class="ms-hud-footer">
+          ${HUD_CHECKS}
           <div class="grow"><strong id="ms-hud-summary"></strong><p class="sub" id="ms-hud-sub"></p></div>
           <button type="button" class="icon-btn" data-nav="rotate" id="ms-hud-rotate" aria-pressed="${rotate}" title="${esc(t('missions.nav.rotate'))}" aria-label="${esc(t('missions.nav.rotate'))}">
             <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-2.12 6.36-6.36 2.12 2.12-6.36Z"/></svg>
@@ -623,6 +653,7 @@ function drawHud() {
       drawMute();
     }
   }
+  drawHudChecks();
   if (!guiding) return;
   const step = route.steps[progress.nextStepIndex];
   const iconBox = $('#ms-hud-icon');
@@ -637,6 +668,19 @@ function drawHud() {
   setText('#ms-hud-summary', `${formatDuration(progress.remainingSeconds)} · ${formatDistance(progress.remainingMeters)}`);
   const arrival = formatTime(new Date(Date.now() + progress.remainingSeconds * 1000));
   setText('#ms-hud-sub', `${findMission(board(), nav.missionId)?.title ?? ''} · ${t('missions.nav.arrival')} ${arrival}`);
+}
+
+/** The way to the checklist during guidance: one wide button over the trip summary. */
+const HUD_CHECKS = `<button type="button" class="ghost ms-hud-checks" data-nav="checks" id="ms-hud-checks" aria-pressed="false">${icon('check')}<span id="ms-hud-checks-text"></span></button>`;
+
+/** What that button says: how much of the checklist is ticked, and whether it is up. */
+function drawHudChecks() {
+  const button = $('#ms-hud-checks');
+  const mission = isNavigating() ? findMission(board(), nav.missionId) : null;
+  if (!button || !mission) return;
+  const { done, total } = checkProgress(mission);
+  setText('#ms-hud-checks-text', total ? `${t('missions.checks.title')} · ${done}/${total}` : t('missions.checks.title'));
+  if (button.getAttribute('aria-pressed') !== String(navSheet)) button.setAttribute('aria-pressed', String(navSheet));
 }
 
 function setText(selector, text) {
@@ -660,6 +704,7 @@ $('#ms-hud').addEventListener('click', (ev) => {
   const act = ev.target.closest('[data-nav]')?.dataset.nav;
   if (act === 'end') endNavigation();
   else if (act === 'complete') completeNavigation();
+  else if (act === 'checks') setNavSheet(!navSheet);
   else if (act === 'retry') {
     const mission = findMission(board(), nav.missionId);
     if (mission) startMission(mission);
@@ -685,7 +730,7 @@ function drawMap() {
   // Completed missions leave the map, except the one being looked at.
   const visible = (owner?.missions ?? []).filter((mission) => mission.status !== 'done' || mission.id === shown?.id);
   map.setPins(visible, guided?.id ?? shown?.id ?? null);
-  map.setDraft(panel.kind === 'new-here' ? panel.place : panel.kind === 'edit' && form ? form.place : null);
+  map.setDraft(panel.kind === 'new-here' ? panel.place : panel.kind === 'edit-place' && form ? form.place : null);
   map.setRoute(nav.route?.path ?? null);
   map.setTraveller(traveller(), { follow: nav.status === 'navigating', rotate });
 }
@@ -734,12 +779,18 @@ $('#ms-places-menu').addEventListener('change', (ev) => {
 // ---------- drawing the panel ----------
 
 const memberAvatar = (member) =>
-  `<span class="avatar small ms-avatar" style="--hue:${memberHue(member.id)}" title="${esc(member.name)}">${esc(member.name.charAt(0).toUpperCase())}</span>`;
+  isAvatar(member.avatar)
+    ? `<span class="avatar small ms-avatar pic" title="${esc(member.name)}">${avatarSvg(member.avatar)}</span>`
+    : `<span class="avatar small ms-avatar" style="--hue:${memberHue(member.id)}" title="${esc(member.name)}">${esc(member.name.charAt(0).toUpperCase())}</span>`;
 
-const rewardOf = (mission, owner) => mission.awardedPoints ?? effectiveReward(mission, owner.typeRewards);
+/** What a mission gave when it was completed, or what it is worth now. */
+const rewardOf = (mission) => mission.awardedPoints ?? rewardFor(mission);
 
-/** "Every day" or "Every 7 days". */
-const repeatText = (days) => (days === 1 ? t('missions.repeat.daily') : t('missions.repeat.every', { n: days }));
+/** "Every day", "Every 7 days" or "Last day of every month". */
+function repeatText(mission) {
+  if (mission.repeatMonth) return t(`missions.repeat.month_${mission.repeatMonth}`);
+  return mission.repeatDays === 1 ? t('missions.repeat.daily') : t('missions.repeat.every', { n: mission.repeatDays });
+}
 
 const typeName = (type) => (MISSION_TYPE_IDS.includes(type) ? t(`missions.type.${type}`) : t('missions.type.other'));
 
@@ -779,14 +830,14 @@ function agendaHtml(owner) {
       .map((mission) => {
         const assignee = mission.assigneeId ? memberOf(owner, mission.assigneeId) : null;
         const checks = checkProgress(mission);
-        const repeats = mission.repeatDays && mission.status !== 'done' ? `↻ ${repeatText(mission.repeatDays)}` : '';
-        const details = [formatTime(mission.dueAt), repeats, checks.total ? `${checks.done}/${checks.total}` : '', mission.address].filter(Boolean).join(' · ');
+        const again = repeats(mission) && mission.status !== 'done' ? `↻ ${repeatText(mission)}` : '';
+        const details = [formatTime(mission.dueAt), again, checks.total ? `${checks.done}/${checks.total}` : '', mission.address].filter(Boolean).join(' · ');
         return `
           <li><button type="button" class="ms-row ms-row--${mission.status}" data-act="open" data-id="${esc(mission.id)}">
             ${typeBadge(mission.type)}
             <span class="ms-row-text"><span class="ms-row-title">${esc(mission.title)}</span><span class="sub">${esc(details)}</span></span>
             ${mission.status === 'active' ? `<span class="ms-tag">${esc(t('missions.status.active'))}</span>` : ''}
-            <span class="ms-points">+${rewardOf(mission, owner)}</span>
+            <span class="ms-points">+${rewardOf(mission)}</span>
             ${assignee ? memberAvatar(assignee) : ''}
           </button></li>`;
       })
@@ -804,7 +855,7 @@ function typeGridHtml(owner, act, selected) {
   return `<div class="ms-type-grid">${MISSION_TYPE_IDS.map(
     (type) => `
       <button type="button" class="ms-type" data-act="${act}" data-type="${type}" aria-pressed="${type === selected}">
-        ${typeBadge(type)}<span>${esc(t(`missions.type.${type}`))}</span><span class="ms-points">+${owner.typeRewards[type] ?? 0}</span>
+        ${typeBadge(type)}<span>${esc(t(`missions.type.${type}`))}</span><span class="ms-points">+${typeReward(type)}</span>
       </button>`,
   ).join('')}</div>`;
 }
@@ -821,12 +872,35 @@ function searchHtml() {
 
 const backButton = (act = 'back') => `<button type="button" class="ghost small" data-act="${act}">${icon('back')}${esc(t('missions.back'))}</button>`;
 
+const CHEVRON = '<svg class="i ms-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>';
+
+/** A row that leads to a screen of its own: what it is, and what it holds now. */
+const linkRow = (act, lead, title, sub) => `
+  <button type="button" class="ms-row ms-link" data-act="${act}">
+    ${lead}
+    <span class="ms-row-text"><span class="ms-row-title">${esc(title)}</span><span class="sub">${esc(sub)}</span></span>
+    ${CHEVRON}
+  </button>`;
+const rowIcon = (name) => `<span class="ms-board-icon">${icon(name)}</span>`;
+
+/** On a mission: the way to its checklist, with how much of it is ticked. */
+function checksLinkHtml(mission) {
+  const { done, total } = checkProgress(mission);
+  if (mission.status === 'done' && !total) return '';
+  return linkRow('checks', rowIcon('check'), t('missions.checks.title'), total ? `${done}/${total}` : t('missions.checks.empty'));
+}
+
+/** The checklist of a mission, on a screen of its own (during guidance, under the map). */
 function checksHtml(mission) {
   const checks = mission.checks || [];
   const done = mission.status === 'done';
-  if (done && !checks.length) return '';
   const { done: ticked, total } = checkProgress(mission);
   return `
+    <header class="ms-panel-head">
+      ${navSheet ? '' : backButton('back-detail')}
+      <h2 class="grow ms-ellipsis">${esc(mission.title)}</h2>
+      ${navSheet ? `<button type="button" class="icon-btn small" data-act="back-detail" title="${esc(t('missions.nav.close'))}" aria-label="${esc(t('missions.nav.close'))}">${icon('close')}</button>` : ''}
+    </header>
     <section class="ms-checks">
       <h3>${esc(t('missions.checks.title'))}${total ? ` <span class="sub">${ticked}/${total}</span>` : ''}</h3>
       ${
@@ -873,25 +947,26 @@ function photosHtml() {
 
 function detailHtml(owner, mission) {
   const isDone = mission.status === 'done';
+  const mine = canComplete(mission);
   const name = (id) => memberOf(owner, id)?.name;
   return `
     <header class="ms-panel-head">
       ${backButton()}
       ${mission.status !== 'pending' ? `<span class="ms-tag">${esc(t(`missions.status.${mission.status}`))}</span>` : ''}
     </header>
-    <div class="ms-title">${typeBadge(mission.type)}<h2>${esc(mission.title)}</h2><span class="ms-points large">+${rewardOf(mission, owner)}</span></div>
+    <div class="ms-title">${typeBadge(mission.type)}<h2>${esc(mission.title)}</h2><span class="ms-points large">+${rewardOf(mission)}</span></div>
     <div id="ms-photos">${photosHtml()}</div>
     <dl class="ms-facts">
       <dt>${esc(t('missions.form.when'))}</dt><dd>${esc(formatDay(mission.dueAt))}, ${esc(formatTime(mission.dueAt))}</dd>
-      ${mission.repeatDays ? `<dt>${esc(t('missions.repeat.label'))}</dt><dd>${esc(repeatText(mission.repeatDays))}</dd>` : ''}
+      ${repeats(mission) ? `<dt>${esc(t('missions.repeat.label'))}</dt><dd>${esc(repeatText(mission))}${mission.turns ? ` · ${esc(t('missions.turns.fact'))}` : ''}</dd>` : ''}
       ${mission.address ? `<dt>${esc(t('missions.form.where'))}</dt><dd>${esc(mission.address)}</dd>` : ''}
       <dt>${esc(t('missions.form.assignee'))}</dt><dd>${esc((mission.assigneeId && name(mission.assigneeId)) || t('missions.anyone'))}</dd>
       ${isDone ? `<dt>${esc(t('missions.earned_by'))}</dt><dd>${esc((mission.completedBy && name(mission.completedBy)) || '—')}</dd>` : ''}
       ${mission.note ? `<dt>${esc(t('missions.form.note'))}</dt><dd class="ms-note">${esc(mission.note)}</dd>` : ''}
     </dl>
-    ${checksHtml(mission)}
+    ${checksLinkHtml(mission)}
     ${
-      isDone
+      isDone || !mine
         ? ''
         : `
       ${segmented(TRAVEL_MODES, travelMode, 'mode', 'mode', (mode) => t(`missions.mode.${mode}`))}
@@ -904,8 +979,10 @@ function detailHtml(owner, mission) {
       }
       <button type="button" class="primary ms-start" data-act="start">${esc(t('missions.start'))}</button>`
     }
+    ${isDone || mine ? '' : `<p class="ms-callout">${esc(t('missions.turns.not_yours', { name: name(mission.assigneeId) || '?' }))}</p>`}
     <div class="ms-actions">
-      <button type="button" class="ghost" data-act="${isDone ? 'reopen' : 'done'}">${esc(t(isDone ? 'missions.reopen' : 'missions.mark_done'))}</button>
+      ${isDone ? `<button type="button" class="ghost" data-act="reopen">${esc(t('missions.reopen'))}</button>` : mine ? `<button type="button" class="ghost" data-act="done">${esc(t('missions.mark_done'))}</button>` : ''}
+      ${!isDone && mine && mission.assigneeId && owner.members.length > 1 ? `<button type="button" class="ghost" data-act="swap">${esc(t('missions.turns.swap'))}</button>` : ''}
       <button type="button" class="ghost" data-act="edit">${esc(t('missions.edit'))}</button>
       <button type="button" class="danger" data-act="delete">${esc(t('missions.delete'))}</button>
     </div>`;
@@ -946,48 +1023,70 @@ function whenHtml(value) {
     </div>`;
 }
 
-/** The step of the form that chooses the place: the map is in view, to tap on it. */
-function pickPlaceHtml() {
+/** What can be edited in a mission: each part has a screen of its own. */
+function editMenuHtml(mission) {
+  const place = mission.address || t('missions.form.location_set');
+  const when = `${formatDay(mission.dueAt)}, ${formatTime(mission.dueAt)}`;
   return `
-    <header class="ms-panel-head"><h2>${esc(t('missions.form.where'))}</h2>
-      <button type="button" class="primary small" data-act="pick-done">${esc(t('missions.form.place_done'))}</button></header>
+    <header class="ms-panel-head">${backButton('back-detail')}<h2 class="grow">${esc(t('missions.form.edit_title'))}</h2></header>
+    <ul class="ms-list">
+      <li>${linkRow('edit-details', rowIcon('text'), t('missions.form.details'), `${mission.title} · ${when}`)}</li>
+      <li>${linkRow('edit-type', typeBadge(mission.type), t('missions.form.type'), typeName(mission.type))}</li>
+      <li>${linkRow('edit-place', rowIcon('pin'), t('missions.form.where'), place)}</li>
+    </ul>`;
+}
+
+function editTypeHtml(owner, mission) {
+  return `
+    <header class="ms-panel-head">${backButton('back-edit')}<h2 class="grow">${esc(t('missions.form.type'))}</h2></header>
+    ${typeGridHtml(owner, 'form-type', mission.type)}`;
+}
+
+/** Choosing the place: the map is in view, to tap on it. */
+function editPlaceHtml() {
+  return `
+    <header class="ms-panel-head">${backButton('back-edit')}<h2 class="grow">${esc(t('missions.form.where'))}</h2>
+      <button type="button" class="primary small" data-act="place-done">${esc(t('missions.form.save'))}</button></header>
     <div class="field">${searchHtml()}</div>
     <p class="ms-location">${esc(form.place.label || t('missions.form.location_set'))}</p>`;
 }
 
-function formHtml(owner) {
+/** How a mission can come back: never, every so many days, or the first or last day of each month. */
+const REPEAT_MODES = ['none', 'days', 'start', 'end'];
+
+function editDetailsHtml(owner) {
   return `
     <form data-form="mission" class="ms-form">
-      <header class="ms-panel-head ms-form-head">
-        <button type="button" class="icon-btn" data-act="cancel-edit" title="${esc(t('missions.back'))}" aria-label="${esc(t('missions.back'))}">${icon('back')}</button>
-        <h2 class="grow">${esc(t('missions.form.edit_title'))}</h2>
-      </header>
+      <header class="ms-panel-head">${backButton('back-edit')}<h2 class="grow">${esc(t('missions.form.details'))}</h2></header>
       <label class="field"><span>${esc(t('missions.form.title'))}</span>
         <input data-keep="title" data-field="title" maxlength="${MAX_TITLE}" required value="${esc(form.title)}"></label>
-      <div class="field"><span>${esc(t('missions.form.type'))}</span>${typeGridHtml(owner, 'form-type', form.type)}</div>
       <div class="field"><span>${esc(t('missions.form.when'))}</span>${whenHtml(form.dueAt)}</div>
-      <div class="field"><span>${esc(t('missions.form.where'))}</span>
-        ${searchHtml()}
-        <p class="ms-location">${esc(form.place.label || t('missions.form.location_set'))}</p>
-        <button type="button" class="ghost small ms-pick-map" data-act="pick-map">${icon('pin')}${esc(t('missions.form.pick_on_map'))}</button></div>
-      <div class="ms-field-row">
-        <label class="field"><span>${esc(t('missions.form.assignee'))}</span>
-          <select data-keep="assignee" data-field="assigneeId">
-            <option value="">${esc(t('missions.anyone'))}</option>
-            ${owner.members.map((member) => `<option value="${esc(member.id)}"${member.id === form.assigneeId ? ' selected' : ''}>${esc(member.name)}</option>`).join('')}
-          </select></label>
-        <label class="field"><span>${esc(t('missions.form.reward'))}</span>
-          <input data-keep="reward" data-field="reward" type="number" inputmode="numeric" min="0" max="${MAX_REWARD}" step="1" value="${esc(form.reward)}"
-            placeholder="${esc(t('missions.form.reward_auto', { points: owner.typeRewards[form.type] ?? 0 }))}"></label>
-      </div>
-      <label class="field"><span>${esc(t('missions.form.repeat'))}</span>
-        <input data-keep="repeat" data-field="repeat" type="number" inputmode="numeric" min="1" max="${MAX_REPEAT_DAYS}" step="1" value="${esc(form.repeat)}"
-          placeholder="${esc(t('missions.form.repeat_never'))}">
-        <small class="sub">${esc(t('missions.form.repeat_hint'))}</small></label>
+      <label class="field"><span>${esc(t('missions.form.assignee'))}</span>
+        <select data-keep="assignee" data-field="assigneeId">
+          <option value="">${esc(t('missions.anyone'))}</option>
+          ${owner.members.map((member) => `<option value="${esc(member.id)}"${member.id === form.assigneeId ? ' selected' : ''}>${esc(member.name)}</option>`).join('')}
+        </select></label>
+      <div class="field"><span>${esc(t('missions.form.repeat'))}</span>
+        <div class="ms-chips">${REPEAT_MODES.map(
+          (mode) => `<button type="button" class="ms-chip" data-act="repeat-mode" data-mode="${mode}" aria-pressed="${mode === form.repeatMode}">${esc(t(`missions.repeat.mode_${mode}`))}</button>`,
+        ).join('')}</div>
+        ${
+          form.repeatMode === 'days'
+            ? `<input data-keep="repeat" data-field="repeat" type="number" inputmode="numeric" min="1" max="${MAX_REPEAT_DAYS}" step="1" value="${esc(form.repeat)}"
+                 placeholder="${esc(t('missions.form.repeat_days'))}" aria-label="${esc(t('missions.form.repeat_days'))}">`
+            : ''
+        }
+        ${form.repeatMode === 'none' ? '' : `<small class="sub">${esc(t('missions.form.repeat_hint'))}</small>`}</div>
+      ${
+        form.repeatMode === 'none'
+          ? ''
+          : `<label class="ms-switch"><span><span>${esc(t('missions.turns.label'))}</span><small class="sub">${esc(t('missions.turns.hint'))}</small></span>
+               <input type="checkbox" data-toggle="turns"${form.turns ? ' checked' : ''}></label>`
+      }
       <label class="field"><span>${esc(t('missions.form.note'))}</span>
         <textarea data-keep="note" data-field="note" maxlength="${MAX_NOTE}" rows="2">${esc(form.note)}</textarea></label>
       <div class="ms-actions">
-        <button type="button" class="ghost" data-act="cancel-edit">${esc(t('btn.cancel'))}</button>
+        <button type="button" class="ghost" data-act="back-edit">${esc(t('btn.cancel'))}</button>
         <button type="submit" class="primary">${esc(t('missions.form.save'))}</button>
       </div>
     </form>`;
@@ -996,20 +1095,31 @@ function formHtml(owner) {
 function rewardsHtml(owner) {
   const points = pointsByMember(owner.missions);
   const ranking = [...owner.members].sort((a, b) => (points.get(b.id) ?? 0) - (points.get(a.id) ?? 0));
+  // What there is to spend counts every list, not only the one on screen.
+  let earned = 0;
+  for (const other of boards()) earned += pointsByMember(other.missions).get(myId()) ?? 0;
+  const spent = spentPoints();
+  const games = gamePoints();
   return `
-    <header class="ms-panel-head">${backButton()}</header>
-    <h2>${esc(t('missions.rewards.scoreboard'))}</h2>
+    <header class="ms-panel-head">${backButton()}<h2 class="grow">${esc(t('missions.rewards.open'))}</h2></header>
+    <section class="ms-wallet">
+      <span class="sub">${esc(t('missions.rewards.yours'))}</span>
+      <strong class="ms-points ms-wallet-points">${icon('star')}${Math.max(0, earned + games - spent)}</strong>
+      <span class="sub">${esc(t('missions.rewards.balance', { earned, games: games > 0 ? `+${games}` : games, spent }))}</span>
+      <button type="button" class="primary" data-act="shop">${esc(t('missions.rewards.shop'))}</button>
+    </section>
+    <h3 class="ms-group">${esc(t('missions.rewards.scoreboard'))} · ${esc(owner.name)}</h3>
     <ol class="ms-scoreboard">${ranking
       .map((member) => `<li>${memberAvatar(member)}<span class="grow">${esc(member.name)}</span><strong class="ms-points large">${points.get(member.id) ?? 0}</strong></li>`)
       .join('')}</ol>
     ${owner.shared ? `<p class="sub">${esc(t('missions.rewards.local_hint'))}</p>` : ''}
-    <h2>${esc(t('missions.rewards.per_type'))}</h2>
+    <h3 class="ms-group">${esc(t('missions.rewards.per_type'))}</h3>
     <p class="sub">${esc(t('missions.rewards.per_type_hint'))}</p>
     <ul class="ms-reward-list">${MISSION_TYPE_IDS.map(
-      (type) => `
-        <li>${typeBadge(type)}<label class="grow" for="ms-reward-${type}">${esc(t(`missions.type.${type}`))}</label>
-          <input id="ms-reward-${type}" data-keep="reward-${type}" data-reward="${type}" type="number" inputmode="numeric" min="0" max="${MAX_REWARD}" step="1" value="${owner.typeRewards[type] ?? 0}"></li>`,
-    ).join('')}</ul>`;
+      (type) => `<li>${typeBadge(type)}<span class="grow">${esc(t(`missions.type.${type}`))}</span><strong class="ms-points">+${typeReward(type)}</strong></li>`,
+    ).join('')}
+      <li><span class="ms-board-icon">${icon('game')}</span><span class="grow">${esc(t('missions.rewards.game_win'))}<small class="sub ms-block">${esc(t('missions.rewards.game_win_hint', { n: gameWinsPerDay() }))}</small></span><strong class="ms-points">+${gameWinReward()}</strong></li>
+    </ul>`;
 }
 
 function boardsHtml(owner) {
@@ -1080,8 +1190,20 @@ function panelHtml(owner) {
       return rewardsHtml(owner);
     case 'boards':
       return boardsHtml(owner);
+    case 'checks':
+      if (mission) return checksHtml(mission);
+      break;
     case 'edit':
-      if (mission && form) return pickingPlace ? pickPlaceHtml() : formHtml(owner);
+      if (mission) return editMenuHtml(mission);
+      break;
+    case 'edit-type':
+      if (mission) return editTypeHtml(owner, mission);
+      break;
+    case 'edit-place':
+      if (mission && form) return editPlaceHtml();
+      break;
+    case 'edit-details':
+      if (mission && form) return editDetailsHtml(owner);
       break;
     case 'detail':
       if (mission) return detailHtml(owner, mission);
@@ -1102,7 +1224,7 @@ function render() {
   const owner = board();
   if (!owner) return;
   // The mission on screen was deleted by someone else: back to the agenda.
-  if ((panel.kind === 'detail' || panel.kind === 'edit') && !panelMission()) {
+  if (MISSION_PANELS.has(panel.kind) && !panelMission()) {
     panel = { kind: 'agenda' };
     form = null;
   }
@@ -1117,8 +1239,9 @@ function render() {
       : t('missions.boards.waiting');
   $('#ms-points-count').textContent = pointsByMember(owner.missions).get(myId()) ?? 0;
 
-  // The form is a screen of its own on a phone (see missions.css).
-  const editing = panel.kind === 'edit' && !pickingPlace;
+  // The checklist and the editing screens take the whole screen on a phone
+  // (see missions.css); during guidance the checklist stays under the map.
+  const editing = FULL_PANELS.has(panel.kind) && !isNavigating();
   if (editing !== screen.classList.contains('editing')) {
     screen.classList.toggle('editing', editing);
     map?.resize();
@@ -1131,13 +1254,13 @@ function render() {
     const kept = new Map($$('[data-keep]', panelEl).map((el) => [el.dataset.keep, el.value]));
     const active = document.activeElement;
     const focused = panelEl.contains(active) ? { key: active.dataset.keep, start: active.selectionStart, end: active.selectionEnd } : null;
-    const panelKey = `${owner.id}:${panel.kind}:${panel.id ?? ''}:${pickingPlace}`;
+    const panelKey = `${owner.id}:${panel.kind}:${panel.id ?? ''}`;
     const scroll = panelKey === lastPanelKey ? panelEl.scrollTop : 0;
     panelEl.innerHTML = html;
     if (panelKey === lastPanelKey) {
       for (const el of $$('[data-keep]', panelEl)) {
         // Fields of the mission form are drawn from `form`; the rest keep what they had.
-        if (!el.dataset.field && !el.dataset.reward && kept.has(el.dataset.keep)) el.value = kept.get(el.dataset.keep);
+        if (!el.dataset.field && kept.has(el.dataset.keep)) el.value = kept.get(el.dataset.keep);
       }
       if (focused?.key) {
         const el = $(`[data-keep="${focused.key}"]`, panelEl);
@@ -1157,6 +1280,7 @@ function render() {
 
   loadPhotos();
   drawMap();
+  drawHudChecks();
   drawNotice();
   drawBadge();
 }
@@ -1237,6 +1361,9 @@ panelEl.addEventListener('click', async (ev) => {
       }
       break;
     }
+    case 'shop':
+      emit('avatars:open');
+      break;
     case 'photo': {
       const photo = photos.list[Number(target.dataset.index)];
       if (photo) invoke('open_photo_page', { url: photo.pageUrl }).catch(() => {});
@@ -1257,11 +1384,44 @@ panelEl.addEventListener('click', async (ev) => {
     case 'done':
       if (mission) completeMission(mission);
       break;
+    case 'swap':
+      // This round goes to the next member; the turns go on from them.
+      if (mission && canComplete(mission)) updateMission(owner, mission.id, { assigneeId: nextMember(owner, mission.assigneeId) });
+      break;
+    case 'repeat-mode': {
+      if (!form) break;
+      form.repeatMode = target.dataset.mode;
+      if (form.repeatMode === 'days' && !form.repeat) form.repeat = '7';
+      // A monthly one is due on its day: the next one there is.
+      if (form.repeatMode === 'start' || form.repeatMode === 'end') {
+        const now = new Date();
+        const usual = new Date(form.dueAt);
+        now.setHours(usual.getHours(), usual.getMinutes(), 0, 0);
+        form.dueAt = monthDay(form.repeatMode, now).toISOString();
+      }
+      render();
+      break;
+    }
     case 'reopen':
       if (mission) updateMission(owner, mission.id, { status: 'pending' });
       break;
     case 'edit':
-      if (mission) editMission(mission);
+    case 'back-edit':
+      if (mission) show({ kind: 'edit', id: mission.id });
+      break;
+    case 'edit-type':
+      if (mission) show({ kind: 'edit-type', id: mission.id });
+      break;
+    case 'edit-place':
+    case 'edit-details':
+      if (mission) editPart(act, mission);
+      break;
+    case 'checks':
+      if (mission) show({ kind: 'checks', id: mission.id });
+      break;
+    case 'back-detail':
+      if (navSheet) setNavSheet(false);
+      else showMission(mission);
       break;
     case 'delete':
       if (mission && (await confirm(t('missions.delete_confirm', { title: mission.title }), t('missions.delete')))) {
@@ -1275,19 +1435,25 @@ panelEl.addEventListener('click', async (ev) => {
     case 'check-remove':
       if (mission) removeCheck(owner, mission.id, target.dataset.check);
       break;
-    case 'cancel-edit':
-      showMission(mission);
+    case 'place-done':
+      if (!mission || !form) break;
+      showMission(
+        updateMission(owner, mission.id, {
+          lat: form.place.lat,
+          lng: form.place.lng,
+          // The place was not moved: keep its address, which may have been looked up since this screen opened.
+          address: form.place.label || (form.place.lat === mission.lat && form.place.lng === mission.lng ? mission.address : ''),
+        }),
+      );
       break;
-    case 'pick-map':
-      setPickingPlace(true);
+    case 'form-type': {
+      if (!mission) break;
+      const { type } = target.dataset;
+      // A mission still named after its type takes the name of the new one.
+      const renamed = mission.title === typeName(mission.type) ? { title: t(`missions.type.${type}`) } : {};
+      showMission(updateMission(owner, mission.id, { type, ...renamed }));
       break;
-    case 'pick-done':
-      setPickingPlace(false);
-      break;
-    case 'form-type':
-      form.type = target.dataset.type;
-      render();
-      break;
+    }
     case 'when-day':
       form.dueAt = combine(new Date(`${target.dataset.day}T00:00`), timeOf(new Date(form.dueAt)));
       render();
@@ -1338,20 +1504,16 @@ panelEl.addEventListener('submit', (ev) => {
   } else if (kind === 'mission') {
     const mission = panelMission();
     if (!mission || !form) return;
-    const reward = form.reward === '' ? null : Number(form.reward);
-    const repeat = form.repeat === '' ? null : Number(form.repeat);
+    const repeat = form.repeatMode === 'days' ? Number(form.repeat) : null;
+    const monthly = form.repeatMode === 'start' || form.repeatMode === 'end';
     const saved = updateMission(owner, mission.id, {
       title: form.title.trim() || mission.title,
-      type: form.type,
       dueAt: form.dueAt,
       assigneeId: form.assigneeId || null,
-      reward: Number.isInteger(reward) && reward >= 0 && reward <= MAX_REWARD ? reward : null,
       note: form.note,
       repeatDays: Number.isInteger(repeat) && repeat >= 1 && repeat <= MAX_REPEAT_DAYS ? repeat : null,
-      lat: form.place.lat,
-      lng: form.place.lng,
-      // The place was not moved: keep its address, which may have been looked up since the form opened.
-      address: form.place.label || (form.place.lat === mission.lat && form.place.lng === mission.lng ? mission.address : ''),
+      repeatMonth: monthly ? form.repeatMode : null,
+      turns: form.repeatMode !== 'none' && form.turns,
     });
     showMission(saved);
   } else if (kind === 'new-board') {
@@ -1413,15 +1575,12 @@ panelEl.addEventListener('change', (ev) => {
     form[el.dataset.field] = el.value;
     // The assignee is part of what the form draws: keep it in step.
     if (el.dataset.field === 'assigneeId') render();
+  } else if (el.dataset.toggle && form) {
+    form[el.dataset.toggle] = el.checked;
   } else if (el.dataset.when && form && el.value) {
     const current = new Date(form.dueAt);
     form.dueAt = el.dataset.when === 'date' ? combine(new Date(`${el.value}T00:00`), timeOf(current)) : combine(startOfDay(current), el.value);
     render();
-  } else if (el.dataset.reward) {
-    // Saves a type's reward when its box holds a valid number.
-    const reward = Number(el.value);
-    if (el.value !== '' && Number.isInteger(reward) && reward >= 0 && reward <= MAX_REWARD) setTypeReward(board(), el.dataset.reward, reward);
-    else el.value = board().typeRewards[el.dataset.reward] ?? 0;
   }
 });
 
@@ -1442,7 +1601,7 @@ function tickCheck(owner, mission, checkId) {
   render();
   const row = $$('[data-act="check-toggle"]', panelEl).find((el) => el.dataset.check === checkId)?.closest('li');
   row?.classList.add('ms-check-ticked');
-  if (done === total && updated.status !== 'done') startAutoComplete(updated);
+  if (done === total && updated.status !== 'done' && canComplete(updated)) startAutoComplete(updated);
 }
 
 /** How long a mission with everything ticked waits before completing itself. */
@@ -1455,7 +1614,7 @@ function readyToComplete(missionId) {
   const mission = findMission(board(), missionId);
   if (!mission || mission.status === 'done') return null;
   const { done, total } = checkProgress(mission);
-  return total > 0 && done === total ? mission : null;
+  return total > 0 && done === total && canComplete(mission) ? mission : null;
 }
 
 /**
@@ -1502,8 +1661,13 @@ function finishAutoComplete() {
   const mission = autoComplete && readyToComplete(autoComplete.missionId);
   cancelAutoComplete();
   if (!mission) return;
-  if (isNavigating() && nav.missionId === mission.id) completeNavigation();
-  else completeMission(mission);
+  if (isNavigating() && nav.missionId === mission.id) {
+    completeNavigation();
+    return;
+  }
+  completeMission(mission);
+  // Nothing is left to tick: back to the mission.
+  if (panel.kind === 'checks' && panel.id === mission.id) showMission(findMission(board(), mission.id));
 }
 
 $('#ms-autodone').addEventListener('click', (ev) => {
@@ -1567,6 +1731,9 @@ on('missions', () => {
   drawWidget();
 });
 on('missions-sync', () => isOpen() && drawNotice());
+// What missions are worth, or what was spent, changed.
+on('missions-rules', () => isOpen() && render());
+on('profile', () => isOpen() && render());
 // Every text of the panel is drawn here: draw it again in the new language.
 on('lang', () => {
   hudKey = '';

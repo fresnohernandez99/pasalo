@@ -97,7 +97,8 @@ Las **Misiones** (el botón junto a Equipos y Transferencias) son mandados en un
 - **Una agenda** las agrupa por día: atrasadas, hoy, mañana y más adelante.
 - **Indicaciones**: *Empezar misión* calcula una ruta en coche, a pie o en bici y te guía giro a giro, con voz si la activas. Si te sales de la ruta, calcula otra. En Android, si sales de la app mientras te guía, el mapa y el próximo giro siguen en una ventanita flotante sobre lo que abras después; tócala para volver. Las indicaciones y su voz también siguen con la app fuera de la vista o la pantalla apagada, con una notificación mientras tanto.
 - **Widget en la pantalla de inicio** (Android): muestra tu próxima misión y, mientras te guía, el próximo giro sobre una imagen del mapa que te sigue. Se añade desde los ajustes de la lista (**Añadir a la pantalla de inicio**) o desde los widgets del launcher; al tocarlo se abre Misiones.
-- **Recompensas**: cada tipo vale unos puntos, que la lista puede cambiar. Completar una misión da los puntos a quien la tenía asignada (o a quien la completó), y un marcador ordena a los miembros.
+- **Recompensas**: cada tipo vale unos puntos. Los valores son los mismos para todos: se fijan en un fichero del server de conexión (`server/lib/missions-config.js`) y ningún equipo puede cambiarlos. Completar una misión da los puntos a quien la tenía asignada (o a quien la completó), y un marcador ordena a los miembros.
+- **Fotos de perfil**: con los puntos se compran fotos de perfil, veinte patrones abstractos, en Ajustes → la foto de este equipo (o desde las recompensas). La que está en uso la ven las personas con las que chateas y los miembros de tus listas; solo viaja su número (del 0 al 19) y cada equipo la dibuja.
 - **Listas**: las misiones van en listas. Una lista se queda en tu equipo hasta que la compartes.
 
 ### Compartir una lista

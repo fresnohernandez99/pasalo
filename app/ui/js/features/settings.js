@@ -3,14 +3,20 @@
 import { LANGS, currentLang, errorText, setLang, t } from '../i18n/index.js';
 import { emit, on } from '../lib/bus.js';
 import { $, esc } from '../lib/dom.js';
-import { initials, shortCode } from '../lib/format.js';
+import { shortCode } from '../lib/format.js';
 import { call, invoke } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
 import { app } from '../state.js';
 import { fillCallSettings } from './call.js';
 import { copyMyLink } from './lobby.js';
 import { onBack, updateLayers } from './nav.js';
+import { paintMine } from './profile.js';
 import { renderPermissions } from './permissions.js';
+
+/** The connection server of a debug build's "local server" switch, and the one it goes back to. */
+const LOCAL_SERVER = 'http://localhost:3100';
+const OFFICIAL_SERVER = 'https://pasalo-server.vercel.app';
+const OFFICIAL_SERVER_KEY = 'server.official';
 
 export function openSettings() {
   fill();
@@ -36,7 +42,7 @@ $('#settings-close').addEventListener('click', closeSettings);
 
 function fill() {
   const s = app.settings;
-  $('#set-avatar').textContent = initials(s.name);
+  paintMine($('#set-avatar'));
   $('#set-name').value = s.name;
   $('#set-name').dataset.saved = s.name;
   $('#set-code-row').hidden = !s.code;
@@ -46,6 +52,8 @@ function fill() {
   $('#dir-label').textContent = s.dir;
   $('#open-dir').title = t('dir.open_title', { dir: s.dir });
   $('#set-server').value = s.server || '';
+  $('#set-local-server-row').hidden = !s.debug;
+  $('#set-local-server').checked = s.server === LOCAL_SERVER;
   $('#set-multi').checked = !!s.multi_chat;
   $('#set-ps4-port').checked = !!s.ps4_port;
   $('#set-ps4-port').disabled = s.lan === false;
@@ -89,8 +97,8 @@ async function saveName() {
     return;
   }
   input.dataset.saved = name;
-  $('#set-avatar').textContent = initials(name);
   updateSettings({ name });
+  paintMine($('#set-avatar'));
   toast(t('toast.name_updated'));
 }
 
@@ -136,9 +144,32 @@ $('#set-server').addEventListener('change', async (ev) => {
   try {
     await call('set_server', { server });
     updateSettings({ server });
+    $('#set-local-server').checked = server === LOCAL_SERVER;
     toast(t('toast.saved'));
   } catch {
     ev.target.value = app.settings.server || '';
+  }
+});
+
+// Debug builds only: between the official server and one running on the
+// developer's computer (`npm run dev` in server/; a phone reaches it with
+// `adb reverse tcp:3100 tcp:3100`). The one in use before is kept to go back to.
+$('#set-local-server').addEventListener('change', async (ev) => {
+  const local = ev.target.checked;
+  let server = LOCAL_SERVER;
+  try {
+    if (local) localStorage.setItem(OFFICIAL_SERVER_KEY, app.settings.server || '');
+    else server = localStorage.getItem(OFFICIAL_SERVER_KEY) || OFFICIAL_SERVER;
+  } catch {
+    if (!local) server = OFFICIAL_SERVER;
+  }
+  try {
+    await call('set_server', { server });
+    updateSettings({ server });
+    $('#set-server').value = server;
+    toast(t('toast.saved'));
+  } catch {
+    ev.target.checked = !local;
   }
 });
 
@@ -238,5 +269,7 @@ on('lang', () => {
 });
 
 on('settings', () => {
-  if (!$('#settings').hidden) $('#set-avatar').textContent = initials(app.settings.name);
+  if (!$('#settings').hidden) paintMine($('#set-avatar'));
 });
+
+on('profile', () => paintMine($('#set-avatar')));

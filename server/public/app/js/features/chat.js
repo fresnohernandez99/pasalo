@@ -7,13 +7,14 @@ import { emit, on } from '../lib/bus.js';
 import { $, esc, setHtml } from '../lib/dom.js';
 import { bytes, clock, dayKey, dayLabel, label, shortCode } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
+import { peerAvatar } from '../lib/profile-store.js';
 import { call, invoke, tryCall } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
 import { isMobile } from '../state.js';
 import { onBack, setPaneOpen } from './nav.js';
 import { clearNotification, notifyMessage, onNotification } from './notify.js';
 import { pickGame } from './game.js';
-import { inviteFromChat, openBoardFromChat } from './missions/invite.js';
+import { openBoardFromChat } from './missions/invite.js';
 import { avatar, ensureRemotePeer, findPeerByCode, peerCode } from './peers.js';
 import { act, items, liveWith, sendPaths } from './transfers.js';
 import { openViewer } from './viewer.js';
@@ -48,7 +49,7 @@ export async function openChat(peer) {
   chat.unread.delete(code);
   clearNotification({ peer: code });
   emit('chat:open');
-  $('#chat-avatar').outerHTML = avatar(peer.name, chat.peer.os).replace('class="avatar ', 'id="chat-avatar" class="avatar ');
+  paintChatAvatar();
   $('#chat-name').textContent = peer.name;
   $('#chat-sub').title = shortCode(code);
   setGone(!findPeerByCode(code));
@@ -257,7 +258,7 @@ function logParts(m) {
 function logBubble(m) {
   const p = logParts(m);
   const open = !m.outgoing && m.log.type === 'files' && m.log.saved?.length;
-  // A shared mission list opens when tapped.
+  // A line about a shared mission list (older versions left them) opens it when tapped.
   const board = m.log.type === 'missions' && typeof m.log.board === 'string' ? m.log.board : null;
   const tag = open ? `button type="button" data-log="${esc(m.id)}"` : board ? `button type="button" data-board="${esc(board)}"` : 'div';
   return `<div class="bubble"><${tag} class="call-log">
@@ -265,6 +266,13 @@ function logBubble(m) {
     <span class="call-body"><span class="call-title">${esc(p.title)}</span><span class="call-sub">${esc(p.sub)}</span></span>
     <span class="meta">${clock(m.ts)}</span></${open || board ? 'button' : 'div'}></div>`;
 }
+
+/** The picture (or initials) of whoever the chat is with, in its header. */
+function paintChatAvatar() {
+  if (!chat.peer) return;
+  $('#chat-avatar').outerHTML = avatar(chat.peer.name, chat.peer.os, '', peerAvatar(chat.peer.code)).replace('class="avatar ', 'id="chat-avatar" class="avatar ');
+}
+on('profile:peers', paintChatAvatar);
 
 /** Deja `record` en el chat con `code` (ver `log_event` en talk.rs) y lo enseña. */
 export async function logToChat(code, record) {
@@ -617,8 +625,6 @@ $('#attach-menu').addEventListener('click', async (ev) => {
     if (folder) sendPaths(peer, [folder]);
   } else if (what === 'game') {
     pickGame({ code: peer.code, name: peer.name });
-  } else if (what === 'missions') {
-    inviteFromChat({ code: peer.code, name: peer.name });
   }
 });
 

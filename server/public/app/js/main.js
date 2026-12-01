@@ -18,6 +18,7 @@ import './features/settings.js';
 import './features/notify.js';
 import { onGamePeerLost, onGameSignal } from './features/game.js';
 import { onMissionSignal } from './features/missions/invite.js';
+import { onProfileSignal } from './features/profile.js';
 import './features/missions/screen.js';
 import { takeShare } from './features/share.js';
 import './features/scan.js';
@@ -56,6 +57,7 @@ listen('pasalo', ({ payload: e }) => {
       else if (e.signal?.kind?.startsWith('friend_')) onFriendSignal(e);
       else if (e.signal?.kind?.startsWith('game_')) onGameSignal(e);
       else if (e.signal?.kind?.startsWith('mission_')) onMissionSignal(e);
+      else if (e.signal?.kind === 'profile') onProfileSignal(e);
       else if (e.signal?.kind !== 'wipe') onSignal(e);
       break;
     case 'chat_wiped':

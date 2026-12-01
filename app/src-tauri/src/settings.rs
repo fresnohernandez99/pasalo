@@ -65,6 +65,8 @@ pub struct Snapshot {
     lan: bool,
     /// Versión instalada.
     version: &'static str,
+    /// A debug build: it offers what is only for testing (the local server switch).
+    debug: bool,
 }
 
 /// En Android, mantiene viva la app mientras está en línea o en una llamada
@@ -171,6 +173,7 @@ pub async fn snapshot(state: State<'_, AppState>) -> CmdResult<Snapshot> {
         ps4_port: settings.ps4_port,
         lan: settings.lan,
         version: env!("CARGO_PKG_VERSION"),
+        debug: cfg!(debug_assertions),
     })
 }
 

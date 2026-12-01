@@ -5,13 +5,18 @@
 //
 // A list ("board"):
 //   { id, key, name, shared, v, meta: { v, dirty }, typeRewards,
-//     members: [{ id, name }], missions, gone: [{ id, v }], acks, acked }
+//     members: [{ id, name }], missions, gone: [{ id, v }], acks, acked, with }
 // - `key`: what its contents are sealed with on the server (see crypto.js).
 // - `shared`: someone was invited or this device was invited: it syncs.
 //   A list that was never shared stays on this device only.
 // - `v`: the version of the list the server last answered with.
-// - `meta`: version of the name and the type rewards; `dirty` = not sent yet.
+// - `meta`: version of the name; `dirty` = not sent yet. (`typeRewards`
+//   travels with it for versions that let each list set its own: this one
+//   takes them from the server, see rules.js.)
 // - `gone`: missions deleted here that the server has not been told about.
+// - `with`: the Pasalo codes of the people this is "the list we do missions
+//   on together" with. Kept on this device only: members have ids of their
+//   own, unrelated to their codes.
 // - `acks` / `acked`: closed missions to confirm to the server, and the ones
 //   already confirmed.
 //
@@ -33,9 +38,10 @@ import {
   MAX_REPEAT_DAYS,
   MAX_REWARD,
   MAX_TITLE,
-  MISSION_TYPE_IDS,
-  effectiveReward,
+  nextDue,
+  repeats,
 } from './model.js';
+import { rewardFor } from './rules.js';
 
 const STORAGE_KEY = 'missions';
 /** Completed missions kept per list; beyond that the oldest are dropped. */
@@ -111,13 +117,27 @@ function newBoard(fields) {
   };
 }
 
-/** A new list that only this device has, until someone is invited to it. */
-export function createBoard(name) {
-  const board = newBoard({ id: randomHex(16), key: randomHex(32), name: cleanName(name), shared: false, meta: { v: 1, dirty: true } });
+/**
+ * A new list that only this device has, until someone is invited to it. With
+ * `identity` (`{ id, key }`) it is the list an invitation already named.
+ */
+export function createBoard(name, identity = null) {
+  const board = newBoard({ id: identity?.id ?? randomHex(16), key: identity?.key ?? randomHex(32), name: cleanName(name), shared: false, meta: { v: 1, dirty: true } });
   state.boards.push(board);
   state.current = board.id;
   commit(board);
   return board;
+}
+
+/** The list this device does missions on with the person whose Pasalo code is `code`, if any. */
+export const boardWith = (code) => (code && state.boards.find((board) => board.with?.includes(code))) || null;
+
+/** Makes `board` the list shared with `code`: a person has one, the first that was agreed on. */
+export function linkPeer(board, code) {
+  if (!code || boardWith(code)) return;
+  board.with = [...(board.with || []), code];
+  commit(board, false);
+  emit('missions:links');
 }
 
 /** Adds the list of an invitation (or returns it if this device already has it). */
@@ -139,6 +159,7 @@ export function removeBoard(id) {
   state.boards.splice(index, 1);
   if (state.current === id) state.current = state.boards[0]?.id ?? null;
   commit(null, false);
+  emit('missions:links');
 }
 
 /** From now on the list syncs through the server. */
@@ -156,15 +177,6 @@ export function renameBoard(board, name) {
   const clean = cleanName(name);
   if (!clean || clean === board.name) return;
   board.name = clean;
-  touchMeta(board);
-  commit(board);
-}
-
-/** Changes the points a mission type is worth in this list. */
-export function setTypeReward(board, type, reward) {
-  if (!MISSION_TYPE_IDS.includes(type) || !Number.isInteger(reward) || reward < 0 || reward > MAX_REWARD) return;
-  if (board.typeRewards[type] === reward) return;
-  board.typeRewards = { ...board.typeRewards, [type]: reward };
   touchMeta(board);
   commit(board);
 }
@@ -190,6 +202,7 @@ export function cleanMission(raw) {
   const points = (value) => (Number.isInteger(value) && value >= 0 && value <= MAX_REWARD ? value : null);
   const status = ['pending', 'active', 'done'].includes(raw.status) ? raw.status : 'pending';
   const checks = Array.isArray(raw.checks) ? raw.checks : [];
+  const monthly = raw.repeatMonth === 'start' || raw.repeatMonth === 'end';
   return {
     title: text(raw.title, MAX_TITLE).trim(),
     note: text(raw.note, MAX_NOTE),
@@ -208,7 +221,9 @@ export function cleanMission(raw) {
     createdAt: date(raw.createdAt) ?? new Date().toISOString(),
     updatedAt: date(raw.updatedAt) ?? new Date().toISOString(),
     completedAt: status === 'done' ? (date(raw.completedAt) ?? new Date().toISOString()) : null,
-    repeatDays: Number.isInteger(raw.repeatDays) && raw.repeatDays >= 1 && raw.repeatDays <= MAX_REPEAT_DAYS ? raw.repeatDays : null,
+    repeatDays: !monthly && Number.isInteger(raw.repeatDays) && raw.repeatDays >= 1 && raw.repeatDays <= MAX_REPEAT_DAYS ? raw.repeatDays : null,
+    repeatMonth: monthly ? raw.repeatMonth : null,
+    turns: raw.turns === true,
     checks: checks
       .filter((check) => check && typeof check === 'object' && typeof check.text === 'string' && check.text.trim())
       .slice(0, MAX_CHECKS)
@@ -235,7 +250,7 @@ export function createMission(board, input) {
 
 /**
  * Changes fields of a mission and returns it. Completing it (`status: 'done'`)
- * grants its points to whoever it is assigned to, or to this device's member
+ * grants the points of its type to whoever it is assigned to, or to this device's member
  * when it is nobody's; reopening it takes them back. Completing a mission
  * that repeats also puts the next one on the calendar (see `addFollowing`).
  */
@@ -244,13 +259,13 @@ export function updateMission(board, id, patch) {
   if (!mission) return null;
   const next = { ...mission, ...patch, updatedAt: new Date().toISOString() };
   if (next.status === 'done' && mission.status !== 'done') {
-    next.awardedPoints = effectiveReward(next, board.typeRewards);
+    next.awardedPoints = rewardFor(next);
     next.completedBy = next.assigneeId ?? state.me;
     next.completedAt = next.updatedAt;
   }
   const completed = next.status === 'done' && mission.status !== 'done';
   Object.assign(mission, cleanMission(next), { v: mission.v + 1, dirty: true });
-  if (completed && mission.repeatDays) addFollowing(board, mission);
+  if (completed && repeats(mission)) addFollowing(board, mission);
   commit(board);
   return mission;
 }
@@ -274,17 +289,25 @@ function followingId(id) {
 }
 
 /**
+ * The member whose turn comes after `id`'s. The order is the same on every
+ * device (by member id), so two of them completing a mission at once give
+ * the next one to the same person.
+ */
+export function nextMember(board, id) {
+  const ids = board.members.map((member) => member.id).sort();
+  if (!ids.length) return id ?? null;
+  return ids[(ids.indexOf(id) + 1) % ids.length];
+}
+
+/**
  * Puts the next round of a repeating mission on the calendar: the same
- * mission, due `repeatDays` days after this one was completed (at its usual
- * time of day), with its checklist cleared and nobody on it yet.
+ * mission, due when `nextDue` says, with its checklist cleared and nobody on
+ * the way. One that takes turns goes to the member after whoever did this one.
  */
 function addFollowing(board, mission) {
   const id = followingId(mission.id);
   if (findMission(board, id)) return;
-  const usual = new Date(mission.dueAt);
-  const due = new Date(mission.completedAt);
-  due.setDate(due.getDate() + mission.repeatDays);
-  due.setHours(usual.getHours(), usual.getMinutes(), 0, 0);
+  const due = nextDue(mission);
   const now = new Date().toISOString();
   const { v, dirty, synced, ...content } = mission;
   board.missions.push({
@@ -292,6 +315,7 @@ function addFollowing(board, mission) {
       ...content,
       status: 'pending',
       dueAt: due.toISOString(),
+      assigneeId: mission.turns ? nextMember(board, mission.completedBy ?? mission.assigneeId) : mission.assigneeId,
       checks: (mission.checks || []).map((check) => ({ ...check, done: false })),
       createdAt: now,
       updatedAt: now,
@@ -305,7 +329,7 @@ function addFollowing(board, mission) {
 
 /** The mission that followed a completed repeating one, if it is still there. */
 export function followingOf(board, mission) {
-  return mission?.repeatDays ? findMission(board, followingId(mission.id)) : null;
+  return repeats(mission) ? findMission(board, followingId(mission.id)) : null;
 }
 
 export function deleteMission(board, id) {

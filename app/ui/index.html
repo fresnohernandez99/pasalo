@@ -146,6 +146,7 @@
             <button id="chat-more" class="icon-btn" type="button" data-i18n-title="btn.more"><span data-icon="more"></span></button>
             <div id="chat-menu" class="chat-menu" hidden>
               <button id="chat-friend" class="icon-btn star" type="button" aria-pressed="false" hidden></button>
+              <button id="chat-missions" class="icon-btn together" type="button" hidden></button>
               <button id="chat-share-code" class="icon-btn" type="button" data-i18n-title="chat.share_code"><span data-icon="link"></span></button>
               <button id="chat-private" class="icon-btn" type="button" aria-pressed="false" data-i18n-title="private.toggle"><span data-icon="unlock"></span></button>
               <button id="chat-leave" class="icon-btn danger-text" type="button" data-i18n-title="chat.end" hidden><span data-icon="hangup"></span></button>
@@ -153,6 +154,7 @@
           </div>
         </header>
         <div id="chat-friend-bar" class="strip-row chat-friend-bar" hidden></div>
+        <div id="chat-missions-bar" class="strip-row chat-friend-bar chat-missions-bar" hidden></div>
         <div id="chat-gone-bar" class="strip-row chat-gone-bar" hidden>
           <span class="grow" id="chat-gone-text"></span>
           <button type="button" class="ghost small danger-text" id="chat-delete" data-i18n="past.delete"></button>
@@ -173,7 +175,6 @@
               <button type="button" data-attach="files"><span data-icon="file"></span><span data-i18n="chat.files"></span></button>
               <button type="button" data-attach="folder" class="desktop-only"><span data-icon="folder"></span><span data-i18n="chat.folder"></span></button>
               <button type="button" data-attach="game"><span data-icon="game"></span><span data-i18n="chat.game"></span></button>
-              <button type="button" data-attach="missions" id="attach-missions"><span data-icon="pin"></span><span data-i18n="missions.title"></span></button>
             </div>
           </div>
           <input type="file" id="chat-file" accept="image/*" multiple hidden>
@@ -233,7 +234,10 @@
       <h2 data-i18n="settings.device"></h2>
       <div class="card">
         <div class="device-head">
-          <span class="avatar big" id="set-avatar"></span>
+          <button id="set-avatar-edit" class="avatar-edit" type="button" data-i18n-title="profile.change">
+            <span class="avatar big" id="set-avatar"></span>
+            <span class="avatar-edit-badge"><span data-icon="image"></span></span>
+          </button>
           <label class="field grow"><span data-i18n="settings.name"></span><input id="set-name" spellcheck="false" autocomplete="off"></label>
         </div>
         <div class="row-line" id="set-code-row">
@@ -297,6 +301,8 @@
       <div class="card">
         <label class="field"><span data-i18n="settings.server"></span><input id="set-server" placeholder="https://…vercel.app" autocomplete="off" spellcheck="false"></label>
         <p class="hint" data-i18n="settings.server_hint"></p>
+        <!-- Debug builds only (see settings.js): a connection server running on the developer's computer. -->
+        <label class="switch-row field-switch" id="set-local-server-row" hidden><span><span data-i18n="settings.local_server"></span><small class="sub" data-i18n="settings.local_server_hint"></small></span><input type="checkbox" id="set-local-server"></label>
         <label class="switch-row field-switch"><span><span data-i18n="settings.multi_chat"></span><small class="sub" data-i18n="settings.multi_chat_hint"></small></span><input type="checkbox" id="set-multi"></label>
         <label class="switch-row field-switch"><span><span data-i18n="settings.lan"></span><small class="sub" data-i18n="settings.lan_hint"></small></span><input type="checkbox" id="set-lan"></label>
         <label class="switch-row field-switch"><span><span data-i18n="settings.ps4_port"></span><small class="sub" data-i18n="settings.ps4_port_hint"></small></span><input type="checkbox" id="set-ps4-port"></label>
@@ -465,6 +471,11 @@
   <!-- Minijuegos (ver game.js): elegir, invitación recibida y la partida. -->
   <dialog id="game-picker" class="game-picker">
     <h3 data-i18n="game.pick"></h3>
+    <!-- A bet in points (see game.js): only when there are points to bet. -->
+    <div id="game-bet" class="game-bet" hidden>
+      <span class="sub" data-i18n="game.bet"></span>
+      <div id="game-bet-list" class="game-bet-list"></div>
+    </div>
     <div id="game-list" class="game-list"></div>
     <div class="dialog-actions">
       <button type="button" class="ghost" id="game-picker-cancel" data-i18n="btn.cancel"></button>
@@ -526,6 +537,29 @@
     <div id="ms-complete" class="ms-complete" role="status" hidden></div>
   </section>
 
+  <!-- Profile pictures: bought with mission points and chosen here (see
+       js/features/profile.js). Opens over Settings or over the missions. -->
+  <section id="avatars" class="screen avatars" hidden>
+    <header class="screen-head">
+      <button id="avatars-close" class="icon-btn" type="button" data-i18n-title="btn.back"><span data-icon="back"></span></button>
+      <h1 class="grow" data-i18n="profile.title"></h1>
+      <span class="avatars-points" data-i18n-title="profile.points"><span data-icon="star"></span><span id="avatars-points">0</span></span>
+    </header>
+    <div class="screen-body">
+      <p class="sub avatars-hint" data-i18n="profile.hint"></p>
+      <ul id="avatars-list" class="avatars-list"></ul>
+    </div>
+  </section>
+
+  <dialog id="avatar-buy" class="avatar-buy">
+    <span class="avatar huge pic" id="avatar-buy-pic"></span>
+    <p id="avatar-buy-text"></p>
+    <div class="dialog-actions">
+      <button type="button" class="ghost" id="avatar-buy-cancel" data-i18n="btn.cancel"></button>
+      <button type="button" class="primary" id="avatar-buy-ok" data-i18n="profile.buy"></button>
+    </div>
+  </dialog>
+
   <dialog id="ms-confirm">
     <p id="ms-confirm-text"></p>
     <div class="dialog-actions">
@@ -534,27 +568,13 @@
     </div>
   </dialog>
 
-  <!-- Sharing a list: which one (from a chat) or with whom (from the missions). -->
+  <!-- Sharing a list: with whom (from the missions). -->
   <dialog id="ms-share" class="ms-share">
     <h3 id="ms-share-title"></h3>
     <div id="ms-share-list" class="ms-share-list"></div>
-    <form id="ms-share-new" class="ms-inline-form">
-      <input id="ms-share-name" maxlength="60" autocomplete="off" data-i18n-title="missions.boards.new">
-      <button type="submit" class="primary small" data-i18n="missions.invite.create"></button>
-    </form>
     <p id="ms-share-hint" class="hint"></p>
     <div class="dialog-actions">
       <button type="button" class="ghost" id="ms-share-cancel" data-i18n="btn.cancel"></button>
-    </div>
-  </dialog>
-
-  <dialog id="ms-invite">
-    <h3 data-i18n="missions.invite.title"></h3>
-    <p id="ms-invite-text"></p>
-    <p class="hint" data-i18n="missions.invite.hint"></p>
-    <div class="dialog-actions">
-      <button type="button" class="ghost" id="ms-invite-decline" data-i18n="missions.invite.decline"></button>
-      <button type="button" class="primary" id="ms-invite-accept" data-i18n="missions.invite.accept"></button>
     </div>
   </dialog>
 

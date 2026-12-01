@@ -6,6 +6,7 @@
 import { createHash } from 'node:crypto';
 import { database } from './db.js';
 import { HttpError, handle } from './lobby.js';
+import { MISSIONS_CONFIG } from './missions-config.js';
 import { syncMissions } from './missions.js';
 import { saveStats, statsSummary } from './stats.js';
 
@@ -24,6 +25,8 @@ export function apiHandler(version) {
       return res.end();
     }
     try {
+      // What missions are worth: fixed here, the same for everyone (no database involved).
+      if (req.method === 'GET' && version >= 1 && action === 'missions-config') return send(res, 200, MISSIONS_CONFIG);
       const db = await database();
       if (req.method === 'GET' && action === 'health') {
         await db.command({ ping: 1 });

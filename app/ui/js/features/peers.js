@@ -1,17 +1,21 @@
 // Lista de equipos: los de la LAN (los anuncia el núcleo), los añadidos por
 // IP, la pareja del server y quien escribió por el chat sin estar en la lista.
-// Tocar uno abre su chat; el botón de al lado envía archivos.
+// Tocar uno abre su chat; el botón de al lado envía archivos y otro lleva
+// directo a la lista de misiones que se comparte con él (o se la pide).
 
 import { t } from '../i18n/index.js';
+import { avatarSvg, isAvatar } from '../lib/avatars.js';
 import { emit, on } from '../lib/bus.js';
 import { $, $$, esc, setHtml } from '../lib/dom.js';
 import { initials } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
+import { peerAvatar } from '../lib/profile-store.js';
 import { call, invoke, listen } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
 import { app, isMobile } from '../state.js';
 import { activePeerCode, openChat, unreadCount, wipeIfPrivate } from './chat.js';
 import { leavePartner, openLink } from './lobby.js';
+import { boardWith } from './missions/store.js';
 import { sharing, shareTo } from './share.js';
 import { openTextDialog, pauseFor, resumeFor, sendPaths } from './transfers.js';
 
@@ -33,10 +37,14 @@ export function platformName(platform) {
   return PLATFORMS[platform] || platform || '';
 }
 
-/** Avatar con las iniciales y, en la esquina, el tipo de equipo. */
-export function avatar(name, os, cls = '') {
+/**
+ * Avatar: la foto de perfil `pic` (su número, ver lib/avatars.js) o, sin
+ * ella, las iniciales; en la esquina, el tipo de equipo.
+ */
+export function avatar(name, os, cls = '', pic = null) {
   const kind = KINDS[os];
   const badge = kind ? `<span class="device" title="${esc(platformName(os))}">${icon(kind)}</span>` : '';
+  if (isAvatar(pic)) return `<div class="avatar pic ${cls}">${avatarSvg(pic)}${badge}</div>`;
   return `<div class="avatar ${cls}" style="--hue:${hue(name)}">${esc(initials(name))}${badge}</div>`;
 }
 
@@ -148,14 +156,19 @@ function peerRow(p) {
   const removable = ['manual', 'remote'].includes(p.platform);
   // Someone connected through the server: their chat is ended on its own.
   const leave = p.platform === 'partner';
+  // Missions together: straight to the list shared with them or, with none yet, asking for one.
+  const missions = boardWith(code);
+  const canAsk = !!code && (p.os || p.platform) !== 'ps4';
+  const missionsTitle = missions ? missions.name : t('missions.together.ask');
   return `
     <div class="peer ${open ? 'open' : ''}" data-id="${esc(p.device_id)}" role="button" tabindex="0">
-      ${avatar(p.name, p.os || p.platform)}
+      ${avatar(p.name, p.os || p.platform, '', peerAvatar(code))}
       <div class="info">
         <div class="pname">${esc(p.name)}</div>
         <div class="sub">${esc(peerWhere(p))}</div>
       </div>
       ${unread ? `<span class="badge">${unread}</span>` : ''}
+      ${missions || canAsk ? `<button class="icon-btn${missions ? '' : ' subtle'}" data-act="missions" data-board="${esc(missions?.id ?? '')}" title="${esc(missionsTitle)}" aria-label="${esc(missionsTitle)}">${icon('pin')}</button>` : ''}
       <button class="icon-btn" data-act="files" title="${esc(t('peers.send_files'))}" aria-label="${esc(t('peers.send_files'))}">${icon('upload')}</button>
       ${removable ? `<button class="icon-btn subtle" data-act="remove" title="${esc(t('btn.remove'))}" aria-label="${esc(t('btn.remove'))}">${icon('close')}</button>` : ''}
       ${leave ? `<button class="icon-btn subtle" data-act="leave" title="${esc(t('chat.end'))}" aria-label="${esc(t('chat.end'))}">${icon('close')}</button>` : ''}
@@ -176,6 +189,10 @@ $('#peers').addEventListener('click', async (ev) => {
   const act = ev.target.closest('button')?.dataset.act;
   if (sharing() && act !== 'remove' && act !== 'leave') {
     shareTo(peer, !!peerCode(peer));
+  } else if (act === 'missions') {
+    const { board } = ev.target.closest('button').dataset;
+    if (board) emit('missions:open', { board });
+    else emit('missions:ask', { code: peerCode(peer), name: peer.name });
   } else if (act === 'files') {
     sendPaths(peer, await call('pick_files'));
   } else if (act === 'remove') {
@@ -296,4 +313,6 @@ export function onPeerEvent(e) {
 
 on('chat:unread', renderPeers);
 on('chat:open', renderPeers);
+on('missions:links', renderPeers);
+on('profile:peers', renderPeers);
 on('lang', renderPeers);

@@ -97,7 +97,8 @@ On Android, allow the microphone (and the camera for video). Desktop calls have 
 - **An agenda** groups them by day: overdue, today, tomorrow and later.
 - **Guidance**: *Start mission* plans a route by car, on foot or by bike and guides you turn by turn, with a voice if you turn it on. Leaving the route plans a new one. On Android, leaving the app while being guided keeps the map and the next turn in a small floating window over whatever you open next; tap it to come back. Guidance and its voice also go on with the app out of sight or the screen off, with a notification while they do.
 - **Home-screen widget** (Android): shows your next mission and, while you are being guided, the next turn over a picture of the map that follows you. Add it from the list's settings (**Add to home screen**) or from the launcher's widgets; a tap opens Missions.
-- **Rewards**: every type is worth points, which the list can change. Completing a mission credits whoever it was assigned to (or whoever completed it), and a scoreboard ranks the members.
+- **Rewards**: every type is worth points. The values are the same for everyone: they are set in one file of the connection server (`server/lib/missions-config.js`) and no device can change them. Completing a mission credits whoever it was assigned to (or whoever completed it), and a scoreboard ranks the members.
+- **Profile pictures**: points buy profile pictures, twenty abstract patterns, in Settings → this device's picture (or from the rewards). The one in use is shown to the people you chat with and to the members of your lists; only its number (0 to 19) travels, and every device draws it.
 - **Lists**: missions live in lists. A list stays on your device until you share it.
 
 ### Sharing a list

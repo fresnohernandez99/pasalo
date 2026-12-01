@@ -28,7 +28,8 @@
 import { t } from '../i18n/index.js';
 import { on } from '../lib/bus.js';
 import { $, esc, setHtml } from '../lib/dom.js';
-import { initials, shortCode } from '../lib/format.js';
+import { shortCode } from '../lib/format.js';
+import { peerAvatar } from '../lib/profile-store.js';
 import { icon } from '../lib/icons.js';
 import { call, invoke, listen } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
@@ -38,6 +39,7 @@ import { openChat, wipeIfPrivate } from './chat.js';
 import { friendOf, friends, removeFriend, renameFriend } from './friends.js';
 import { keepOnline } from './keepalive.js';
 import { onBack, updateLayers } from './nav.js';
+import { paintMine } from './profile.js';
 import { notifyRequest } from './notify.js';
 import { DEVICE_FILTERS, addRemotePeer, avatar, ensureRemotePeer, findPeerByCode, peers, removePeer } from './peers.js';
 import { pauseFor, resumeFor } from './transfers.js';
@@ -137,7 +139,7 @@ export function renderHeader() {
   if (!s) return;
   const { state, partner } = net;
   const connected = state === 'online' || state === 'paired';
-  $('#me-avatar').textContent = initials(s.name);
+  paintMine($('#me-avatar'));
   $('#me-name').textContent = s.name;
   // Conectado no hacen falta la IP ni el código: solo con quién se está.
   $('#me-details').hidden = connected;
@@ -271,7 +273,7 @@ function friendRow(friend) {
   return `
     <div class="lobby-row friend" data-friend="${esc(friend.code)}" ${here ? `data-user="${esc(here.id)}"` : ''}>
       <div class="lobby-who">
-        ${avatar(friend.name, friend.os || here?.platform, 'small')}
+        ${avatar(friend.name, friend.os || here?.platform, 'small', peerAvatar(friend.code))}
         <div class="info">
           <div class="pname"><span class="dot ${state}"></span>${esc(friend.name)}</div>
           ${status ? `<div class="sub">${esc(status)}</div>` : ''}
@@ -875,3 +877,5 @@ on('lang', () => {
   renderLobby();
   renderDiscover();
 });
+
+on('profile', renderHeader);

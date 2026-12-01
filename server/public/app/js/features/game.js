@@ -3,6 +3,12 @@
 // pantalla: mientras dura no se puede chatear ni hacer otra cosa, salvo
 // seguir en la llamada. Al terminar se vuelve al chat (o a la llamada).
 //
+// Ganar da puntos (los primeros triunfos de cada día; ver missions/rules.js)
+// y se puede apostar: quien invita elige cuántos puntos, van en la
+// invitación, y al acabar el que gana se los lleva del que pierde. Salirse
+// de una partida apostada es perderla; si se cae la conexión, la apuesta
+// queda en nada.
+//
 // Va por las señales del chat (`call_signal`), con el id de la partida en
 // `call`: `game_invite` (con el juego), `game_accept`, `game_decline`,
 // `game_busy`, `game_cancel` (quien invitó se arrepiente), `game_move` (una
@@ -11,21 +17,24 @@
 import { t } from '../i18n/index.js';
 import { $, esc, setHtml } from '../lib/dom.js';
 import { icon } from '../lib/icons.js';
+import { addGamePoints, countGameWin } from '../lib/profile-store.js';
 import { invoke } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
 import { activeCall, hangupCall } from './call.js';
 import { activePeer, logToChat, openChat } from './chat.js';
 import { GAMES, findGame } from './games/index.js';
+import { gameWinReward, gameWinsPerDay, maxBet } from './missions/rules.js';
 import { onBack, updateLayers } from './nav.js';
 import { notifyText } from './notify.js';
 import { ensureRemotePeer, findPeerByCode } from './peers.js';
+import { balance } from './profile.js';
 
 /** Sin respuesta a la invitación en este tiempo, se da por perdida. */
 const INVITE_TIMEOUT = 60_000;
 
-/** La partida: `{ id, peer: { code, name }, game, role, state, play, timer }`. */
+/** La partida: `{ id, peer: { code, name }, game, bet, role, state, play, timer }`. */
 let session = null;
-/** Invitación recibida esperando respuesta: `{ id, peer, game }`. */
+/** Invitación recibida esperando respuesta: `{ id, peer, game, bet }`. */
 let invited = null;
 
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('');
@@ -39,11 +48,35 @@ export const playing = () => !!session;
 // ---------- elegir juego e invitar ----------
 
 let pickFor = null;
+/** Los puntos que apuesta quien invita (0: sin apuesta). */
+let pickBet = 0;
+/** Las apuestas que se ofrecen: las que el saldo y el tope permiten. */
+const BETS = [10, 25, 50, 100];
+
+function drawBets() {
+  const most = Math.min(balance(), maxBet());
+  const offered = BETS.filter((bet) => bet <= most);
+  if (pickBet > most) pickBet = 0;
+  $('#game-bet').hidden = !offered.length;
+  setHtml(
+    $('#game-bet-list'),
+    [0, ...offered].map((bet) => `<button type="button" class="chip" data-bet="${bet}" aria-pressed="${bet === pickBet}">${bet ? `${icon('star')}${bet}` : esc(t('game.no_bet'))}</button>`).join(''),
+  );
+}
+
+$('#game-bet-list').addEventListener('click', (ev) => {
+  const chip = ev.target.closest('[data-bet]');
+  if (!chip) return;
+  pickBet = Number(chip.dataset.bet);
+  drawBets();
+});
 
 /** Abre la lista de juegos para invitar a `peer` (`{ code, name }`). */
 export function pickGame(peer) {
   if (session) return;
   pickFor = peer;
+  pickBet = 0;
+  drawBets();
   setHtml(
     $('#game-list'),
     GAMES.map(
@@ -61,16 +94,16 @@ $('#game-list').addEventListener('click', (ev) => {
   const game = findGame(ev.target.closest('[data-game]')?.dataset.game);
   if (!game || !pickFor) return;
   $('#game-picker').close();
-  invite(pickFor, game);
+  invite(pickFor, game, pickBet);
 });
 $('#game-picker-cancel').addEventListener('click', () => $('#game-picker').close());
 
-async function invite(peer, game) {
-  session = { id: newId(), peer, game, role: 'host', state: 'inviting' };
+async function invite(peer, game, bet = 0) {
+  session = { id: newId(), peer, game, bet, role: 'host', state: 'inviting' };
   show();
   status(t('game.waiting', { name: peer.name }));
   try {
-    await signal(peer.code, session.id, 'game_invite', { game: game.id });
+    await signal(peer.code, session.id, 'game_invite', { game: game.id, bet });
   } catch {
     finish(t('game.unreachable', { name: peer.name }));
     return;
@@ -85,16 +118,20 @@ async function invite(peer, game) {
 
 // ---------- invitación recibida ----------
 
-function onInvite(peer, id, gameId) {
+function onInvite(peer, id, gameId, stake) {
   const game = findGame(gameId);
+  const bet = Number.isInteger(stake) && stake > 0 && stake <= maxBet() ? stake : 0;
   // Un juego que esta versión no tiene, u otra partida en marcha.
   if (!game || session || invited) {
     signal(peer.code, id, game ? 'game_busy' : 'game_decline').catch(() => {});
     return;
   }
-  invited = { id, peer, game };
-  const text = t('game.invited', { name: peer.name, game: t(`game.${game.id}`) });
-  $('#game-invite-text').textContent = text;
+  invited = { id, peer, game, bet };
+  // A bet can only be taken by someone who has the points to lose.
+  const short = bet > balance();
+  const text = t(bet ? 'game.invited_bet' : 'game.invited', { name: peer.name, game: t(`game.${game.id}`), bet });
+  $('#game-invite-text').textContent = short ? `${text} ${t('game.bet_short', { bet })}` : text;
+  $('#game-invite-accept').disabled = short;
   $('#game-invite').showModal();
   notifyText(peer, t('game.invite_notify', { game: t(`game.${game.id}`) }));
 }
@@ -109,7 +146,7 @@ function answerInvite(accept) {
     return;
   }
   signal(inv.peer.code, inv.id, 'game_accept').catch(() => {});
-  session = { id: inv.id, peer: inv.peer, game: inv.game, role: 'guest', state: 'playing' };
+  session = { id: inv.id, peer: inv.peer, game: inv.game, bet: inv.bet, role: 'guest', state: 'playing' };
   show();
   start();
 }
@@ -126,7 +163,7 @@ $('#game-invite').addEventListener('close', () => {
 function show() {
   const { peer, game } = session;
   $('#game-name').textContent = t(`game.${game.id}`);
-  $('#game-with').textContent = peer.name;
+  $('#game-with').textContent = session.bet ? `${peer.name} · ${t('game.bet_on', { bet: session.bet })}` : peer.name;
   $('#game-board').replaceChildren();
   $('#game-done').hidden = true;
   $('#game').hidden = false;
@@ -153,12 +190,30 @@ function start() {
     end: (result) => {
       if (session !== s) return;
       s.state = 'over';
-      status(result === 'draw' ? t('game.draw') : result === 'win' ? t('game.win') : t('game.lose', { name: s.peer.name }));
+      const text = result === 'draw' ? t('game.draw') : result === 'win' ? t('game.win') : t('game.lose', { name: s.peer.name });
+      status(text + pointsText(settle(s, result)));
       record(s, result);
       showDone();
     },
   });
 }
+
+/**
+ * Lo que la partida da o quita en puntos, y lo apunta. `result`: `win`,
+ * `lose`, `draw`, `quit` (me salí: pierdo lo apostado) o `left` (el otro se
+ * salió: lo gano).
+ */
+function settle(s, result) {
+  let delta = 0;
+  if (result === 'win' || result === 'left') delta += s.bet;
+  if (result === 'lose' || result === 'quit') delta -= s.bet;
+  // Ganar jugando, no porque el otro se vaya, es lo que se premia.
+  if (result === 'win' && countGameWin(gameWinsPerDay())) delta += gameWinReward();
+  addGamePoints(delta);
+  return delta;
+}
+
+const pointsText = (delta) => (delta > 0 ? ` ${t('game.points_won', { n: delta })}` : delta < 0 ? ` ${t('game.points_lost', { n: -delta })}` : '');
 
 /** El resultado queda en el chat: `win`, `lose`, `draw`, `quit` (salí) o `left` (se fue). */
 function record(s, result) {
@@ -201,6 +256,8 @@ function quit() {
   if (s.state === 'inviting') signal(s.peer.code, s.id, 'game_cancel').catch(() => {});
   else if (s.state === 'playing') {
     signal(s.peer.code, s.id, 'game_quit').catch(() => {});
+    const lost = settle(s, 'quit');
+    if (lost) toast(t('game.points_lost', { n: -lost }));
     record(s, 'quit');
   }
   close();
@@ -228,7 +285,7 @@ export function onGameSignal({ peer: code, name, signal: s }) {
   const peer = { code, name: name || findPeerByCode(code)?.name || t('game.someone') };
   if (s.kind === 'game_invite') {
     ensureRemotePeer(code, name);
-    onInvite(peer, s.call, s.data?.game);
+    onInvite(peer, s.call, s.data?.game, s.data?.bet);
     return;
   }
   if (invited?.id === s.call && s.kind === 'game_cancel') {
@@ -252,10 +309,13 @@ export function onGameSignal({ peer: code, name, signal: s }) {
       if (session.state === 'playing') session.play?.receive(s.data);
       break;
     case 'game_quit':
-    case 'game_cancel':
+    case 'game_cancel': {
+      // Whoever leaves a game with a bet on it loses the bet.
+      const won = session.state === 'playing' ? settle(session, 'left') : 0;
       if (session.state === 'playing') record(session, 'left');
-      if (session.state !== 'over') finish(t('game.left', { name: session.peer.name }));
+      if (session.state !== 'over') finish(t('game.left', { name: session.peer.name }) + pointsText(won));
       break;
+    }
   }
 }
 

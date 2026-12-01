@@ -4,7 +4,7 @@
  *   During guidance the header and the panel hide and the map fills the screen.
  */
 
-.missions { --ms-gold: #a16207; }
+.missions { --ms-gold: #a16207; --ms-map-edge: rgb(0 0 0 / .3), rgb(0 0 0 / .19) 10%, rgb(0 0 0 / .12) 20%, rgb(0 0 0 / .075) 30%, rgb(0 0 0 / .045) 40%, transparent; }
 [data-theme="dark"] .missions { --ms-gold: #facc15; }
 
 .ms-head { background: var(--bg); }
@@ -18,6 +18,22 @@
 
 .ms-body { flex: 1; min-height: 0; display: flex; flex-direction: column-reverse; }
 .ms-map-area { position: relative; flex: 1; min-height: 34%; overflow: hidden; }
+/* A vignette over the map, as in a game's camera: the corners darken and the
+   shade fades towards the middle, most of it gone within a short distance and
+   the rest over a long one. A 15px band of the same shape gives the straight
+   edges their line. It is still: nothing over the map may animate. */
+.ms-map-area::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(to bottom, var(--ms-map-edge)) top / 100% 15px no-repeat,
+    linear-gradient(to top, var(--ms-map-edge)) bottom / 100% 15px no-repeat,
+    linear-gradient(to right, var(--ms-map-edge)) left / 15px 100% no-repeat,
+    linear-gradient(to left, var(--ms-map-edge)) right / 15px 100% no-repeat,
+    radial-gradient(farthest-corner at 50% 50%, transparent 50%, rgb(0 0 0 / .03) 64%, rgb(0 0 0 / .08) 76%, rgb(0 0 0 / .16) 87%, rgb(0 0 0 / .27) 95%, rgb(0 0 0 / .4));
+}
 /* By id: MapLibre's own stylesheet, loaded later, makes its container `position: relative`. */
 #ms-map { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: var(--surface-2); }
 .ms-panel {
@@ -46,12 +62,10 @@
   .ms-panel { width: 380px; max-height: none; border-radius: 0; box-shadow: none; border-right: 1px solid var(--border); }
 }
 
-/* Editing a mission. On a phone the form is a screen of its own: the map and
-   the header step aside, and the map only comes back to choose the place.
-   On a wide window the form already has a column to itself. */
-.ms-form-head { justify-content: flex-start; }
-.ms-pick-map { align-self: flex-start; }
-.ms-pick-map .i { width: 16px; height: 16px; }
+/* The checklist of a mission and the screens that edit it (all but the one
+   that chooses the place, which needs the map). On a phone each is a screen
+   of its own: the map and the header step aside. On a wide window the panel
+   already has a column to itself. */
 @media (max-width: 859px) {
   .missions.editing .ms-head,
   .missions.editing .ms-map-area { display: none; }
@@ -60,13 +74,17 @@
   /* Save and cancel stay in reach however long the form is. */
   .missions.editing .ms-form > .ms-actions { position: sticky; bottom: calc(-14px - var(--nav)); margin: auto -14px calc(-14px - var(--nav)); padding: 10px 14px calc(10px + var(--nav)); background: var(--surface); border-top: 1px solid var(--border); }
 }
-@media (min-width: 860px) {
-  .ms-form-head .icon-btn, .ms-pick-map { display: none; }
-}
 
 .missions.navigating .ms-head,
 .missions.navigating .ms-panel,
 .missions.navigating .ms-places { display: none; }
+/* The checklist pulled up under the map during guidance (never in the floating window). */
+.missions.navigating.nav-sheet:not(.pip) .ms-panel { display: flex; }
+@media (max-width: 859px) {
+  .missions.navigating.nav-sheet .ms-panel { max-height: 50%; }
+  .missions.navigating.nav-sheet:not(.pip) .ms-hud { padding-bottom: 12px; }
+  .missions.navigating.nav-sheet:not(.pip) .maplibregl-ctrl-bottom-right { bottom: 134px; }
+}
 
 /* ---------- panel pieces ---------- */
 
@@ -84,6 +102,11 @@
 .ms-row-title { font-weight: 600; }
 .ms-row .sub { font-size: 13px; }
 .ms-avatar { width: 28px; height: 28px; font-size: 12px; }
+/* A row that leads to a screen of its own. */
+.ms-link { background: var(--surface-2); }
+.ms-list .ms-link { margin-bottom: 6px; }
+.ms-chevron { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.ms-ellipsis { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .ms-badge { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; color: #0b1220; }
 .ms-badge svg { width: 18px; height: 18px; }
@@ -214,12 +237,18 @@
 .ms-hud-footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px; }
 .ms-hud-footer .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .ms-hud-footer .icon-btn { color: var(--muted); }
+.ms-hud-footer { flex-wrap: wrap; }
+.ms-hud-footer .grow { min-width: 0; }
 .ms-hud-footer .icon-btn[aria-pressed="true"] { color: var(--accent); }
+/* The way to the checklist: a row to itself, easy to hit on the move. */
+.ms-hud-checks { flex: 1 0 100%; justify-content: center; gap: 8px; min-height: 42px; background: var(--surface-2); font-weight: 600; }
+.ms-hud-checks .i { width: 18px; height: 18px; }
+.ms-hud-checks[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .ms-hud > .ms-hud-hint { align-self: center; width: auto; margin: 8px auto auto; padding: 6px 12px; border-radius: 999px; border: 1px dashed var(--accent); color: var(--accent); font-size: 13px; pointer-events: none; }
 /* The camera follows the traveller: no "where am I" button, which would sit under the banner. */
 .missions.navigating .maplibregl-ctrl-top-right { display: none; }
 /* Keep the map's attribution visible above the guidance footer. */
-.missions.navigating .maplibregl-ctrl-bottom-right { bottom: calc(84px + var(--nav)); }
+.missions.navigating .maplibregl-ctrl-bottom-right { bottom: calc(134px + var(--nav)); }
 .ms-spinner { flex: none; width: 22px; height: 22px; border: 3px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: ms-spin .8s linear infinite; }
 @keyframes ms-spin { to { transform: rotate(360deg); } }
 
@@ -271,3 +300,17 @@
 .missions.pip .ms-hud-distance { font-size: 17px; }
 .missions.pip .ms-spinner { width: 16px; height: 16px; }
 .missions.pip .maplibregl-ctrl-bottom-right { bottom: 0; }
+
+/* ---------- rewards: the points and where they are spent ---------- */
+
+.ms-wallet { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px; border-radius: var(--radius); background: var(--surface-2); text-align: center; }
+.ms-wallet-points { display: inline-flex; align-items: center; gap: 8px; font-size: 34px; line-height: 1.1; }
+.ms-wallet-points .i { width: 26px; height: 26px; }
+.ms-wallet button { align-self: stretch; margin-top: 10px; }
+.ms-avatar.pic { background: none; }
+
+/* A switch inside a form of the missions: what it is on the left, the switch on the right. */
+.ms-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; }
+.ms-switch > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ms-switch input { flex: none; width: 22px; height: 22px; padding: 0; accent-color: var(--accent); }
+.ms-block { display: block; }

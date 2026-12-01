@@ -41,10 +41,13 @@ export function updateLayers(focus) {
   const settings = !$('#settings').hidden || !$('#discover').hidden;
   const photo = !$('#photo-preview').hidden || !$('#once-viewer').hidden;
   const missions = !$('#missions').hidden;
-  $('.app').inert = call || settings || photo || game || missions;
+  // The profile pictures open over Settings or over the missions.
+  const avatars = !$('#avatars').hidden;
+  $('.app').inert = call || settings || photo || game || missions || avatars;
   // A call or a game goes on top of the missions too.
-  $('#missions').inert = call || game;
-  $('#settings').inert = call || game;
+  $('#missions').inert = call || game || avatars;
+  $('#settings').inert = call || game || avatars;
+  $('#avatars').inert = call || game;
   // La partida va encima de la llamada: mientras, solo se cuelga desde ella.
   $('#call').inert = game;
   if (focus && !focus.hidden) focus.focus({ preventScroll: true });

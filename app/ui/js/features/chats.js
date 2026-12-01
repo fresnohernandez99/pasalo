@@ -7,14 +7,16 @@
 // since messages only carry the peer's code.
 
 import { t } from '../i18n/index.js';
-import { on } from '../lib/bus.js';
+import { emit, on } from '../lib/bus.js';
 import { $, esc, setHtml } from '../lib/dom.js';
 import { dayLabel, shortCode } from '../lib/format.js';
 import { icon } from '../lib/icons.js';
+import { peerAvatar } from '../lib/profile-store.js';
 import { call, invoke } from '../lib/tauri.js';
 import { toast } from '../lib/toast.js';
 import { activePeerCode, closeChat, openChat, unreadCount } from './chat.js';
 import { friendOf } from './friends.js';
+import { boardWith } from './missions/store.js';
 import { avatar, findPeerByCode } from './peers.js';
 
 /** code → { name, os } of everyone we have chatted with. */
@@ -80,14 +82,17 @@ function row({ peer, ts }) {
   const unread = unreadCount(peer);
   const open = peer === activePeerCode();
   const sub = [friendOf(peer) ? t('past.friend') : t('past.gone'), dayLabel(ts)].join(' · ');
+  // The list shared with them works whether they are here or not.
+  const missions = boardWith(peer);
   return `
     <div class="peer past ${open ? 'open' : ''}" data-code="${esc(peer)}" role="button" tabindex="0">
-      ${avatar(p.name, p.os)}
+      ${avatar(p.name, p.os, '', peerAvatar(peer))}
       <div class="info">
         <div class="pname">${esc(p.name)}</div>
         <div class="sub">${esc(sub)}</div>
       </div>
       ${unread ? `<span class="badge">${unread}</span>` : ''}
+      ${missions ? `<button class="icon-btn" data-act="missions" data-board="${esc(missions.id)}" title="${esc(missions.name)}" aria-label="${esc(missions.name)}">${icon('pin')}</button>` : ''}
       <button class="icon-btn subtle" data-act="delete" title="${esc(t('past.delete'))}" aria-label="${esc(t('past.delete'))}">${icon('trash')}</button>
     </div>`;
 }
@@ -95,7 +100,9 @@ function row({ peer, ts }) {
 $('#past').addEventListener('click', (ev) => {
   const el = ev.target.closest('.peer');
   if (!el) return;
-  if (ev.target.closest('button')?.dataset.act === 'delete') askDelete(pastPeer(el.dataset.code));
+  const button = ev.target.closest('button');
+  if (button?.dataset.act === 'delete') askDelete(pastPeer(el.dataset.code));
+  else if (button?.dataset.act === 'missions') emit('missions:open', { board: button.dataset.board });
   else openChat(pastPeer(el.dataset.code));
 });
 
@@ -138,6 +145,8 @@ on('peers:changed', render);
 on('chat:open', render);
 on('chat:unread', render);
 on('friends:changed', render);
+on('missions:links', render);
+on('profile:peers', render);
 on('lang', render);
 
 loadNames();

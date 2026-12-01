@@ -217,3 +217,7 @@ dialog textarea { resize: vertical; }
 
 /* En el móvil no hay carpetas que elegir, ni arrastrar y soltar, ni Finder. */
 .mobile .desktop-only, .mobile .drag-hint { display: none !important; }
+
+/* A profile picture (lib/avatars.js) in an avatar: it fills the circle. */
+.avatar.pic { background: none; }
+.avatar-pic { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }

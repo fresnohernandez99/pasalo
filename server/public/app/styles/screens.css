@@ -128,3 +128,33 @@
 .chat-menu { position: absolute; top: 100%; right: 0; z-index: 50; display: flex; flex-direction: column; gap: 4px; padding: 6px; margin-top: 4px; background: var(--panel, #1d2026); border: 1px solid var(--border, #2a2e35); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .chat-menu[hidden] { display: none; }
 .chat-menu .icon-btn { width: 44px; height: 44px; }
+
+/* ---------- profile pictures (js/features/profile.js) ---------- */
+
+/* In Settings: the device's picture is the way in. */
+.avatar-edit { position: relative; flex: none; border-radius: 50%; }
+.avatar-edit-badge { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 2px var(--surface); }
+.avatar-edit-badge .i { width: 14px; height: 14px; }
+
+.avatars-points { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: var(--surface); color: #a16207; font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .avatars-points { color: #facc15; }
+.avatars-points .i { width: 16px; height: 16px; }
+.avatars-hint { margin: 6px 6px 14px; }
+.avatars-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.avatar-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px 12px; border: 2px solid transparent; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-1); }
+.avatar-card.on { border-color: var(--accent); }
+.avatar-card .avatar { width: 96px; height: 96px; font-size: 36px; }
+.avatar-card.locked .avatar-pic { filter: saturate(.75); }
+.avatar-card button { min-height: 34px; padding: 0 14px; gap: 6px; }
+.avatar-card button .i, .avatar-state .i { width: 15px; height: 15px; }
+.avatar-state { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; color: var(--accent); font-size: 14px; font-weight: 700; }
+.avatar-buy { text-align: center; }
+.avatar-buy .avatar { margin: 0 auto 12px; }
+.avatar-name { max-width: 100%; margin-top: -2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+
+/* Betting points on a game (js/features/game.js). */
+.game-bet { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+.game-bet-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.game-bet-list .chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 14px; font-weight: 600; }
+.game-bet-list .chip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-text); }
+.game-bet-list .chip .i { width: 14px; height: 14px; }

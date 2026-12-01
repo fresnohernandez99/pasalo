@@ -10,6 +10,8 @@
 import { emit, on } from '../../lib/bus.js';
 import { app } from '../../state.js';
 import { authOf, open, seal } from './crypto.js';
+import { isAvatar } from '../../lib/avatars.js';
+import { myAvatar } from '../../lib/profile-store.js';
 import { boards, cleanMission, commit, findBoard, myId, myName, removeBoard } from './store.js';
 
 /** Changes sent per request (the server takes up to 60). */
@@ -73,7 +75,8 @@ export async function syncBoard(board) {
     // Sealing gives a different result each time: the name is sealed once,
     // so the server does not take every request for a change.
     const name = myName();
-    if (board.mine?.name !== name) board.mine = { name, blob: await seal(key, { name }) };
+    const avatar = myAvatar();
+    if (board.mine?.name !== name || (board.mine.avatar ?? null) !== avatar) board.mine = { name, avatar, blob: await seal(key, { name, avatar }) };
 
     // What goes out is fixed here, in one go: the list can change while
     // each piece is being sealed, and a version must travel with its content.
@@ -160,8 +163,12 @@ async function apply(board, answer, sent) {
   }
   const metaOpened = answer.meta && sent.meta?.blob !== answer.meta.blob ? await open(board.key, answer.meta.blob) : null;
   const names = new Map();
+  const avatars = new Map();
   for (const member of answer.members || []) {
-    if (member.id !== myId()) names.set(member.id, (await open(board.key, member.blob))?.name);
+    if (member.id === myId()) continue;
+    const profile = await open(board.key, member.blob);
+    names.set(member.id, profile?.name);
+    avatars.set(member.id, isAvatar(profile?.avatar) ? profile.avatar : null);
   }
 
   // A version lower than the one known: the server lost the list (nobody
@@ -234,7 +241,8 @@ async function apply(board, answer, sent) {
   for (const member of answer.members || []) {
     const known = board.members.find((m) => m.id === member.id);
     const name = member.id === myId() ? myName() : names.get(member.id);
-    members.push({ id: member.id, name: String(name || known?.name || '?').slice(0, 64) });
+    const avatar = member.id === myId() ? myAvatar() : avatars.has(member.id) ? avatars.get(member.id) : (known?.avatar ?? null);
+    members.push({ id: member.id, name: String(name || known?.name || '?').slice(0, 64), avatar });
   }
   if (members.length) board.members = members;
 
@@ -285,6 +293,9 @@ export function stopPolling() {
 document.addEventListener('visibilitychange', () => {
   if (poll && document.visibilityState === 'visible') syncAll();
 });
+
+// A new profile picture is told to the members of every shared list.
+on('profile', syncAll);
 
 // A change made on this device goes out right away.
 on('missions', ({ board, local }) => {
